@@ -1453,7 +1453,10 @@ document.addEventListener('DOMContentLoaded', () => {
                   const custTone = inv.status === 'paid' ? '' : inv.daysOverdue >= 20 ? 'tone-rose' : 'tone-blue';
                   return `
                   <tr style="${inv.status === 'paid' ? 'opacity:0.55;' : ''}">
-                    <td><strong>${inv.id}</strong></td>
+                    <td>
+                      <strong>${inv.id}</strong>
+                      ${inv.remindedAt ? `<div style="font-size:0.70rem;color:var(--brand);font-weight:600;">Reminded ${BizUI.escapeHtml(inv.remindedAt)}</div>` : ''}
+                    </td>
                     <td>
                       <div class="entity-cell">
                         <span class="entity-avatar ${custTone}">${custInit}</span>
@@ -1465,7 +1468,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td>${BizUI.escapeHtml(inv.history)}</td>
                     <td>
                       ${inv.status === 'overdue'
-                        ? `<button class="btn btn-secondary btn-sm" data-pay="${inv.id}">Mark Paid</button>`
+                        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button class="btn btn-ghost btn-sm" data-remind="${inv.id}">Remind</button>
+                            <button class="btn btn-secondary btn-sm" data-pay="${inv.id}">Mark Paid</button>
+                           </div>`
                         : `<span style="font-size:0.80rem;color:var(--risk-low);font-weight:600;">Cleared ✓</span>`}
                     </td>
                   </tr>`;
@@ -1695,6 +1701,22 @@ document.addEventListener('DOMContentLoaded', () => {
         BizStore.addAudit(state, session.name, `Added invoice ${id} for ${customer} (${BizUI.formatINR(amount)}, ${status})`, 'finance');
         closeModal();
         renderView();
+      });
+    });
+
+    root.querySelectorAll('[data-remind]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inv = state.invoices.find((x) => x.id === btn.dataset.remind);
+        if (!inv) return;
+        const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        inv.remindedAt = stamp;
+        BizStore.addAudit(state, session.name, `Sent payment reminder to ${inv.customer} for ${inv.id} (${BizUI.formatINR(inv.amount)})`, 'finance');
+        BizUI.showToast({
+          title: 'Payment Reminder Logged',
+          message: `Reminder queued for ${inv.customer} (${inv.id}).`,
+          severity: 'medium'
+        });
+        renderFinance(root);
       });
     });
 
