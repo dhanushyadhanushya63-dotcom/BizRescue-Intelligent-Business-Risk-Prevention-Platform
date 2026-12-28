@@ -24,6 +24,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let matrixFilter = null; // { l, i }
   let inventoryFilter = 'all';
   let invoiceFilter = 'all';
+  let actionSeverityFilter = 'all';
+  let actionModuleFilter = 'all';
   let searchQuery = '';
 
   // Hydrate user profile chip
@@ -725,12 +727,27 @@ document.addEventListener('DOMContentLoaded', () => {
             <h2>Track every warning to completion</h2>
             <p>Assign an owner, due date, and move actions across stages as risks are mitigated.</p>
           </div>
-          <button class="btn btn-primary" id="newActionBtn">+ New Action</button>
+          <div class="banner-actions">
+            <select id="actionModuleFilter" class="form-control" style="width:auto;padding:8px 12px;font-size:0.84rem;" aria-label="Filter by module">
+              ${['all', 'Supplier', 'Inventory', 'Payment', 'Finance', 'Sales', 'Simulator'].map((m) => `<option value="${m}" ${actionModuleFilter === m ? 'selected' : ''}>${m === 'all' ? 'All Modules' : m}</option>`).join('')}
+            </select>
+            <button class="btn btn-primary" id="newActionBtn">+ New Action</button>
+          </div>
+        </div>
+
+        <div class="filter-pills" style="margin-bottom:16px;" id="actionSevPills">
+          ${['all', 'critical', 'high', 'medium', 'low'].map((s) => `<button class="pill-btn ${actionSeverityFilter === s ? 'is-active' : ''}" data-asev="${s}">${s === 'all' ? 'All Severities' : s[0].toUpperCase() + s.slice(1)}</button>`).join('')}
         </div>
 
         <div class="kanban-grid">
           ${cols.map((col) => {
-            const list = state.actions.filter((a) => a.status === col.key);
+            const list = state.actions.filter((a) => {
+              if (a.status !== col.key) return false;
+              if (actionSeverityFilter !== 'all' && a.severity !== actionSeverityFilter) return false;
+              if (actionModuleFilter !== 'all' && a.module !== actionModuleFilter) return false;
+              if (searchQuery && !a.title.toLowerCase().includes(searchQuery) && !a.owner.toLowerCase().includes(searchQuery)) return false;
+              return true;
+            });
             return `
               <div class="kanban-col">
                 <div class="kanban-head">
@@ -756,6 +773,17 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    root.querySelectorAll('[data-asev]').forEach((b) => {
+      b.addEventListener('click', () => {
+        actionSeverityFilter = b.dataset.asev;
+        renderActions(root);
+      });
+    });
+    document.getElementById('actionModuleFilter')?.addEventListener('change', (e) => {
+      actionModuleFilter = e.target.value;
+      renderActions(root);
+    });
 
     document.getElementById('newActionBtn')?.addEventListener('click', () => openAddActionModal());
     root.querySelectorAll('[data-move]').forEach((btn) => {
