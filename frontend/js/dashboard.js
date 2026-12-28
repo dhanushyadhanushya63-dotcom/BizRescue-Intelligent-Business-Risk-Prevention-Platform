@@ -1474,6 +1474,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <option value="cost" ${inventorySortBy === 'cost' ? 'selected' : ''}>Sort: Unit Cost High</option>
                 <option value="name" ${inventorySortBy === 'name' ? 'selected' : ''}>Sort: Name A–Z</option>
               </select>
+              <button class="btn btn-secondary btn-sm" id="importInvCsvBtn" type="button">Import CSV</button>
               <button class="btn btn-secondary btn-sm" id="exportInvCsvBtn" type="button">Export CSV</button>
               <button class="btn btn-primary btn-sm" id="addProductBtn" type="button">+ Add Product</button>
             </div>
@@ -1539,6 +1540,112 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('importInvCsvBtn')?.addEventListener('click', () => {
+      let parsedInv = [];
+      openModal('Import Inventory SKUs from CSV', `
+        <div class="auth-form">
+          <p style="font-size:0.84rem;color:var(--text-muted);margin:0;">
+            Columns: <code>sku,name,category,stock,safeLevel,excessLevel,daysLeft,unitCost</code>.
+          </p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="file" id="invCsvFileInput" accept=".csv,text/csv" class="form-control" style="flex:1;" />
+            <button type="button" class="btn btn-ghost btn-sm" id="dlInvSampleBtn">Sample CSV</button>
+          </div>
+          <div id="invCsvPreview" style="max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;font-size:0.82rem;color:var(--text-muted);">
+            Select a CSV file to preview and score inventory SKUs before importing.
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelInvCsvBtn">Cancel</button>
+            <button type="button" class="btn btn-primary" id="confirmInvCsvBtn" disabled>Import SKUs</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('cancelInvCsvBtn')?.addEventListener('click', closeModal);
+      document.getElementById('dlInvSampleBtn')?.addEventListener('click', () => {
+        const sample = [
+          'sku,name,category,stock,safeLevel,excessLevel,daysLeft,unitCost',
+          'INV-201,Kraft Shipping Mailer,Packaging,28,100,320,4,45',
+          'INV-202,Barcode Ribbon Wax,Hardware,90,40,150,22,260'
+        ].join('\n');
+        const blob = new Blob([sample], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'bizrescue-inventory-sample.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+      document.getElementById('invCsvFileInput')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        const preview = document.getElementById('invCsvPreview');
+        const confirmBtn = document.getElementById('confirmInvCsvBtn');
+        parsedInv = [];
+        if (!file) { confirmBtn.disabled = true; return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const lines = String(reader.result || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          const rows = lines.filter((l, idx) => !(idx === 0 && l.toLowerCase().startsWith('sku,')));
+          parsedInv = rows.map((line) => {
+            const p = line.split(',').map((v) => v.trim().replace(/^"|"$/g, ''));
+            const sku = (p[0] || '').toUpperCase();
+            const name = p[1] || '';
+            const category = p[2] || 'General';
+            const stock = Math.max(0, Number(p[3]) || 0);
+            const safeLevel = Math.max(1, Number(p[4]) || 10);
+            const excessLevel = Math.max(safeLevel + 1, Number(p[5]) || safeLevel * 3);
+            const daysLeft = Math.max(1, Number(p[6]) || 7);
+            const unitCost = Math.max(1, Number(p[7]) || 100);
+            const status = stock < safeLevel ? 'low' : stock > excessLevel ? 'excess' : 'healthy';
+            return { sku, name, category, stock, safeLevel, excessLevel, daysLeft, unitCost, status };
+          }).filter((r) => r.sku && r.name);
+          if (!parsedInv.length) {
+            preview.innerHTML = `<span style="color:var(--risk-critical);">No valid SKU rows found.</span>`;
+            confirmBtn.disabled = true;
+            return;
+          }
+          preview.innerHTML = `
+            <table class="data-table" style="font-size:0.78rem;">
+              <thead><tr><th>SKU</th><th>Stock / Safe</th><th>Status</th></tr></thead>
+              <tbody>${parsedInv.map((r) => `<tr><td><strong>${BizUI.escapeHtml(r.sku)}</strong> ${BizUI.escapeHtml(r.name)}</td><td>${r.stock}/${r.safeLevel}</td><td><span class="badge ${r.status === 'low' ? 'badge-high' : r.status === 'excess' ? 'badge-medium' : 'badge-low'}">${r.status}</span></td></tr>`).join('')}</tbody>
+            </table>`;
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = `Import ${parsedInv.length} SKUs`;
+        };
+        reader.readAsText(file);
+      });
+      document.getElementById('confirmInvCsvBtn')?.addEventListener('click', () => {
+        if (!parsedInv.length) return;
+        let lowHits = 0;
+        parsedInv.forEach((r) => {
+          if (!state.inventory.some((x) => x.sku.toUpperCase() === r.sku)) {
+            state.inventory.unshift(r);
+            if (r.status === 'low') {
+              lowHits++;
+              state.risks.unshift({
+                id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+                title: `${r.name} below safe buffer (${r.stock}/${r.safeLevel})`,
+                category: 'Inventory',
+                likelihood: 4,
+                impact: r.daysLeft <= 4 ? 4 : 3,
+                reason: `Imported CSV shows ${r.daysLeft} days cover left vs safe level ${r.safeLevel}.`,
+                recommendation: `Place reorder for at least ${r.safeLevel} units.`,
+                status: 'open',
+                time: 'Just now'
+              });
+            }
+          }
+        });
+        BizStore.addAudit(state, session.name, `Imported ${parsedInv.length} inventory SKUs via CSV (${lowHits} low-stock alerts)`, 'system');
+        closeModal();
+        BizUI.showToast({
+          title: lowHits ? `Imported • ${lowHits} Low Stock Alert(s)` : 'Inventory CSV Imported',
+          message: `Processed ${parsedInv.length} SKUs from CSV.`,
+          severity: lowHits ? 'high' : 'success'
+        });
+        renderView();
+      });
+    });
 
     document.getElementById('exportInvCsvBtn')?.addEventListener('click', () => {
       const headers = ['SKU', 'Name', 'Category', 'Stock', 'SafeLevel', 'ExcessLevel', 'DaysCover', 'UnitCostINR', 'TotalValueINR', 'Status'];
