@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let actionSeverityFilter = 'all';
   let actionModuleFilter = 'all';
   let actionOwnerFilter = 'all';
+  let actionSortBy = 'due';
   let searchQuery = '';
 
   // Hydrate user profile chip
@@ -737,6 +738,11 @@ document.addEventListener('DOMContentLoaded', () => {
             <select id="actionModuleFilter" class="form-control" style="width:auto;padding:8px 12px;font-size:0.84rem;" aria-label="Filter by module">
               ${['all', 'Supplier', 'Inventory', 'Payment', 'Finance', 'Sales', 'Simulator'].map((m) => `<option value="${m}" ${actionModuleFilter === m ? 'selected' : ''}>${m === 'all' ? 'All Modules' : m}</option>`).join('')}
             </select>
+            <select id="actionSortSelect" class="form-control" style="width:auto;padding:8px 12px;font-size:0.84rem;" aria-label="Sort actions">
+              <option value="due" ${actionSortBy === 'due' ? 'selected' : ''}>Sort: Due Soonest</option>
+              <option value="severity" ${actionSortBy === 'severity' ? 'selected' : ''}>Sort: Severity</option>
+              <option value="owner" ${actionSortBy === 'owner' ? 'selected' : ''}>Sort: Owner A–Z</option>
+            </select>
             <button class="btn btn-secondary btn-sm" id="exportActionsCsvBtn" type="button">Export CSV</button>
             <button class="btn btn-primary" id="newActionBtn">+ New Action</button>
           </div>
@@ -748,6 +754,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         <div class="kanban-grid">
           ${cols.map((col) => {
+            const sevRank = { critical: 4, high: 3, medium: 2, low: 1 };
             const list = state.actions.filter((a) => {
               if (a.status !== col.key) return false;
               if (actionSeverityFilter !== 'all' && a.severity !== actionSeverityFilter) return false;
@@ -755,6 +762,10 @@ document.addEventListener('DOMContentLoaded', () => {
               if (actionOwnerFilter !== 'all' && a.owner !== actionOwnerFilter) return false;
               if (searchQuery && !a.title.toLowerCase().includes(searchQuery) && !a.owner.toLowerCase().includes(searchQuery)) return false;
               return true;
+            }).sort((a, b) => {
+              if (actionSortBy === 'severity') return (sevRank[b.severity] || 0) - (sevRank[a.severity] || 0);
+              if (actionSortBy === 'owner') return String(a.owner).localeCompare(String(b.owner));
+              return String(a.dueDate || '9999-12-31').localeCompare(String(b.dueDate || '9999-12-31'));
             });
             return `
               <div class="kanban-col">
@@ -804,6 +815,10 @@ document.addEventListener('DOMContentLoaded', () => {
         actionSeverityFilter = b.dataset.asev;
         renderActions(root);
       });
+    });
+    document.getElementById('actionSortSelect')?.addEventListener('change', (e) => {
+      actionSortBy = e.target.value;
+      renderActions(root);
     });
     document.getElementById('actionOwnerFilter')?.addEventListener('change', (e) => {
       actionOwnerFilter = e.target.value;
