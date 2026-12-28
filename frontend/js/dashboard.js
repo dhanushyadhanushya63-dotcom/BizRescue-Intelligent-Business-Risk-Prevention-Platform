@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let invoiceFilter = 'all';
   let actionSeverityFilter = 'all';
   let actionModuleFilter = 'all';
+  let actionOwnerFilter = 'all';
   let searchQuery = '';
 
   // Hydrate user profile chip
@@ -720,6 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
       { key: 'resolved', label: 'Resolved & Verified', next: 'open', nextLabel: 'Reopen' }
     ];
 
+    const uniqueOwners = Array.from(new Set(state.actions.map((a) => a.owner).filter(Boolean))).sort();
     root.innerHTML = `
       <div class="view-panel">
         <div class="welcome-banner">
@@ -728,6 +730,10 @@ document.addEventListener('DOMContentLoaded', () => {
             <p>Assign an owner, due date, and move actions across stages as risks are mitigated.</p>
           </div>
           <div class="banner-actions">
+            <select id="actionOwnerFilter" class="form-control" style="width:auto;padding:8px 12px;font-size:0.84rem;" aria-label="Filter by owner">
+              <option value="all">All Owners (${state.actions.length})</option>
+              ${uniqueOwners.map((o) => `<option value="${BizUI.escapeHtml(o)}" ${actionOwnerFilter === o ? 'selected' : ''}>${BizUI.escapeHtml(o)} (${state.actions.filter((a) => a.owner === o).length})</option>`).join('')}
+            </select>
             <select id="actionModuleFilter" class="form-control" style="width:auto;padding:8px 12px;font-size:0.84rem;" aria-label="Filter by module">
               ${['all', 'Supplier', 'Inventory', 'Payment', 'Finance', 'Sales', 'Simulator'].map((m) => `<option value="${m}" ${actionModuleFilter === m ? 'selected' : ''}>${m === 'all' ? 'All Modules' : m}</option>`).join('')}
             </select>
@@ -745,6 +751,7 @@ document.addEventListener('DOMContentLoaded', () => {
               if (a.status !== col.key) return false;
               if (actionSeverityFilter !== 'all' && a.severity !== actionSeverityFilter) return false;
               if (actionModuleFilter !== 'all' && a.module !== actionModuleFilter) return false;
+              if (actionOwnerFilter !== 'all' && a.owner !== actionOwnerFilter) return false;
               if (searchQuery && !a.title.toLowerCase().includes(searchQuery) && !a.owner.toLowerCase().includes(searchQuery)) return false;
               return true;
             });
@@ -779,6 +786,10 @@ document.addEventListener('DOMContentLoaded', () => {
         actionSeverityFilter = b.dataset.asev;
         renderActions(root);
       });
+    });
+    document.getElementById('actionOwnerFilter')?.addEventListener('change', (e) => {
+      actionOwnerFilter = e.target.value;
+      renderActions(root);
     });
     document.getElementById('actionModuleFilter')?.addEventListener('change', (e) => {
       actionModuleFilter = e.target.value;
