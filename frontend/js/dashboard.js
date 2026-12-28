@@ -1425,6 +1425,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const invTotalSkus = state.inventory.length;
     const invLowCount = state.inventory.filter((i) => i.stock < i.safeLevel).length;
     const invExcessCount = state.inventory.filter((i) => i.stock > i.excessLevel).length;
+    const invExcessVal = state.inventory.filter((i) => i.stock > i.excessLevel).reduce((s, i) => s + ((i.stock - i.excessLevel) * (i.unitCost || 0)), 0);
     const invTotalVal = state.inventory.reduce((s, i) => s + (i.stock * (i.unitCost || 0)), 0);
 
     root.innerHTML = `
@@ -1443,7 +1444,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="kpi-card is-medium">
             <div class="kpi-label">Excess Stock SKUs</div>
             <div class="kpi-value" style="color:var(--risk-medium);">${invExcessCount}</div>
-            <div class="kpi-meta">Working capital watch</div>
+            <div class="kpi-meta">${BizUI.formatINR(invExcessVal)} excess capital tied up</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Stock Valuation</div>
@@ -1490,6 +1491,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   <th>SKU / Product</th>
                   <th>On Hand vs Safe</th>
                   <th>Stock Cover</th>
+                  <th>Value (₹)</th>
                   <th>Status</th>
                   <th>Action</th>
                 </tr>
@@ -1516,6 +1518,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                       </td>
                       <td>${item.daysLeft} days</td>
+                      <td><strong style="color:var(--text);">${BizUI.formatINR(item.stock * (item.unitCost || 0))}</strong><div style="font-size:0.70rem;color:var(--text-muted);">${BizUI.formatINR(item.unitCost || 0)}/unit</div></td>
                       <td>
                         ${isLow ? `<span class="badge badge-high">Low Stock</span>` : isExcess ? `<span class="badge badge-medium">Excess</span>` : `<span class="badge badge-low">Healthy</span>`}
                       </td>
