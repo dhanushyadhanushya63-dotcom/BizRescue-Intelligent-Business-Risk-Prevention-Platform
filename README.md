@@ -65,5 +65,11 @@ npx serve frontend
 ```
 Use the **Try Owner Demo** / **Fill & Sign In** shortcut on `frontend/login.html` (`owner@bizrescue.io` / `BizRescue@2026`).
 
+## Branching & Contributing
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branch naming (`feat/*`, `fix/*`, `style/*`, `docs/*`, `chore/*`), commit style, and the PR checklist.
+
+## Deployment (GitHub Pages)
+Pushing changes under `frontend/` to `main` triggers `.github/workflows/deploy-pages.yml`. Once GitHub Pages is enabled in **Settings → Pages → Source: GitHub Actions**, the live site will automatically deploy.
+
 ## Roadmap
-- Connect `js/store.js` to **Java Spring Boot + MySQL** REST APIs (BCrypt + JWT/session auth, business-scoped tables, server-side risk rule engine).
+- Connect `frontend/js/store.js` to **Java Spring Boot + MySQL** REST APIs (BCrypt + JWT/session auth, business-scoped tables, server-side risk rule engine).
