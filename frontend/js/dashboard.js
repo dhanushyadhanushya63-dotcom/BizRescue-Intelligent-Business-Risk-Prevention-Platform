@@ -62,19 +62,67 @@ document.addEventListener('DOMContentLoaded', () => {
     window.location.href = 'login.html';
   });
 
-  // Search + Keyboard Shortcuts (Ctrl+K focus, Esc close)
+  // Search + Keyboard Shortcuts (Ctrl+K focus, Esc close, Alt+1..9 views, ? help)
   const searchInput = document.getElementById('globalSearch');
+  const shortcutViews = ['overview', 'alerts', 'actions', 'suppliers', 'inventory', 'finance', 'sales', 'simulator', 'reports'];
+
+  function openShortcutsModal() {
+    const rows = [
+      ['Ctrl K / ⌘ K', 'Focus global workspace search'],
+      ['Esc', 'Close active modal or notifications drawer'],
+      ['Alt + 1', 'Open Overview'],
+      ['Alt + 2', 'Open Alerts & Risk Register'],
+      ['Alt + 3', 'Open Action Tracker (Kanban)'],
+      ['Alt + 4', 'Open Supplier Risk'],
+      ['Alt + 5', 'Open Inventory Risk'],
+      ['Alt + 6', 'Open Finance & Payments'],
+      ['Alt + 7', 'Open Sales Risk'],
+      ['Alt + 8', 'Open Risk Simulator'],
+      ['Alt + 9', 'Open Reports & Audit Log'],
+      ['?', 'Open this shortcuts guide']
+    ];
+    openModal('Keyboard Shortcuts', `
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            ${rows.map(([k, desc]) => `
+              <tr>
+                <td style="width:140px;"><kbd class="search-kbd" style="position:static;transform:none;display:inline-block;">${k}</kbd></td>
+                <td>${desc}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-sm" id="closeShortcutsOk">Got it</button>
+      </div>
+    `);
+    document.getElementById('closeShortcutsOk')?.addEventListener('click', closeModal);
+  }
+
+  document.getElementById('shortcutsHelpBtn')?.addEventListener('click', openShortcutsModal);
+
   searchInput?.addEventListener('input', (e) => {
     searchQuery = e.target.value.trim().toLowerCase();
     renderView();
   });
   document.addEventListener('keydown', (e) => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       searchInput?.focus();
     } else if (e.key === 'Escape') {
       closeModal();
       notifDrawer?.classList.remove('is-open');
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
+      e.preventDefault();
+      const targetView = shortcutViews[Number(e.key) - 1];
+      if (targetView) switchView(targetView);
+    } else if (!typing && e.key === '?') {
+      e.preventDefault();
+      openShortcutsModal();
     }
   });
 
@@ -182,7 +230,10 @@ document.addEventListener('DOMContentLoaded', () => {
     currentView = view;
     matrixFilter = null;
     document.querySelectorAll('#sidebarNav .side-link').forEach((b) => {
-      b.classList.toggle('is-active', b.dataset.view === view);
+      const active = b.dataset.view === view;
+      b.classList.toggle('is-active', active);
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
     });
     document.getElementById('pageHeading').textContent = viewTitles[view] || 'Overview';
     renderView();
