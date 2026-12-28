@@ -1593,6 +1593,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <h3 class="card-title">Branch Revenue Momentum (Q3 vs Q4)</h3>
               <p class="card-subtitle">Highlights branches declining beyond your ${state.rules.salesDropThreshold}% threshold</p>
             </div>
+            <button class="btn btn-primary btn-sm" id="addBranchSaleBtn" type="button">+ Add Branch</button>
           </div>
           <div class="bar-chart-wrap" style="height:260px;">
             ${state.sales.map((s) => {
@@ -1642,6 +1643,99 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('addBranchSaleBtn')?.addEventListener('click', () => {
+      const dropLimit = state.rules.salesDropThreshold;
+      openModal('Record Branch Revenue (Q3 vs Q4)', `
+        <form id="addBranchForm" class="auth-form">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Branch Name</label>
+              <input class="form-control" name="branch" placeholder="e.g. Erode North" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Top Category</label>
+              <input class="form-control" name="product" placeholder="e.g. Packaging Kits" required />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Q3 Revenue (₹)</label>
+              <input class="form-control" type="number" id="saleQ3Input" name="q3" min="1000" value="1000000" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Q4 Revenue (₹)</label>
+              <input class="form-control" type="number" id="saleQ4Input" name="q4" min="0" value="840000" required />
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;">
+            <span>Calculated Trend (limit: -${dropLimit}%)</span>
+            <span class="badge badge-high" id="saleChangeBadge">-16.0% • Review Dip</span>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelSaleBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Branch</button>
+          </div>
+        </form>
+      `);
+
+      const updateTrend = () => {
+        const q3 = Math.max(1, Number(document.getElementById('saleQ3Input').value) || 1);
+        const q4 = Math.max(0, Number(document.getElementById('saleQ4Input').value) || 0);
+        const pct = Math.round(((q4 - q3) / q3) * 1000) / 10;
+        const badge = document.getElementById('saleChangeBadge');
+        const sign = pct > 0 ? '+' : '';
+        if (pct < -dropLimit) {
+          badge.className = 'badge badge-high';
+          badge.textContent = `${sign}${pct}% • Review Dip`;
+        } else if (pct < 0) {
+          badge.className = 'badge badge-medium';
+          badge.textContent = `${sign}${pct}% • Watch`;
+        } else {
+          badge.className = 'badge badge-low';
+          badge.textContent = `${sign}${pct}% • Growing`;
+        }
+      };
+
+      ['saleQ3Input', 'saleQ4Input'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', updateTrend);
+      });
+      updateTrend();
+
+      document.getElementById('cancelSaleBtn')?.addEventListener('click', closeModal);
+      document.getElementById('addBranchForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const branch = fd.get('branch').trim();
+        const product = fd.get('product').trim();
+        const q3 = Math.max(1, Number(fd.get('q3')));
+        const q4 = Math.max(0, Number(fd.get('q4')));
+        const change = Math.round(((q4 - q3) / q3) * 1000) / 10;
+
+        state.sales.push({ branch, product, q3, q4, change });
+
+        if (change < -dropLimit) {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `${branch} revenue dropped ${Math.abs(change)}% vs Q3`,
+            category: 'Sales',
+            likelihood: Math.abs(change) >= 20 ? 4 : 3,
+            impact: q3 >= 1500000 ? 5 : 4,
+            reason: `Q4 ${BizUI.formatINR(q4)} vs Q3 ${BizUI.formatINR(q3)} (threshold: -${dropLimit}%).`,
+            recommendation: 'Review branch pricing, promotions, and key customer repeat orders.',
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Sales Dip Alert', message: `${branch} declined ${Math.abs(change)}% below threshold.`, severity: 'high' });
+        } else {
+          BizUI.showToast({ title: 'Branch Added', message: `${branch} recorded (${change > 0 ? '+' : ''}${change}%).`, severity: 'success' });
+        }
+
+        BizStore.addAudit(state, session.name, `Recorded branch revenue for ${branch} (${change > 0 ? '+' : ''}${change}%)`, 'system');
+        closeModal();
+        renderView();
+      });
+    });
   }
 
   // =========================================================
