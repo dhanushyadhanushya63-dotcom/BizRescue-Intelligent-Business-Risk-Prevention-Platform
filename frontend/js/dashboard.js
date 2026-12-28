@@ -1450,10 +1450,15 @@ document.addEventListener('DOMContentLoaded', () => {
               <button class="btn btn-primary btn-sm" id="addInvoiceBtn" type="button">+ Add Invoice</button>
             </div>
           </div>
+          <div id="bulkPayBar" style="display:none;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;margin-bottom:12px;border-radius:var(--radius-sm);background:var(--brand-soft);border:1px solid rgba(15,118,110,0.28);font-size:0.85rem;">
+            <strong id="bulkPaySummary" style="color:var(--brand);">0 invoices selected</strong>
+            <button class="btn btn-primary btn-sm" id="bulkMarkPaidBtn" type="button">Mark Selected Paid ✓</button>
+          </div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
+                  <th style="width:34px;"><input type="checkbox" id="selectAllOverdue" aria-label="Select all overdue invoices" style="accent-color:var(--brand);cursor:pointer;" /></th>
                   <th>Invoice</th>
                   <th>Customer</th>
                   <th>Amount</th>
@@ -1474,6 +1479,11 @@ document.addEventListener('DOMContentLoaded', () => {
                   const custTone = inv.status === 'paid' ? '' : inv.daysOverdue >= 20 ? 'tone-rose' : 'tone-blue';
                   return `
                   <tr style="${inv.status === 'paid' ? 'opacity:0.55;' : ''}">
+                    <td>
+                      ${inv.status === 'overdue'
+                        ? `<input type="checkbox" class="inv-select-cb" value="${inv.id}" data-amt="${inv.amount}" aria-label="Select ${inv.id}" style="accent-color:var(--brand);cursor:pointer;" />`
+                        : ''}
+                    </td>
                     <td>
                       <strong>${inv.id}</strong>
                       ${inv.remindedAt ? `<div style="font-size:0.70rem;color:var(--brand);font-weight:600;">Reminded ${BizUI.escapeHtml(inv.remindedAt)}</div>` : ''}
@@ -1723,6 +1733,52 @@ document.addEventListener('DOMContentLoaded', () => {
         closeModal();
         renderView();
       });
+    });
+
+    // Bulk Mark Selected Paid workflow
+    const bulkBar = document.getElementById('bulkPayBar');
+    const bulkSummary = document.getElementById('bulkPaySummary');
+    const selectAllCb = document.getElementById('selectAllOverdue');
+    const updateBulkBar = () => {
+      const checked = Array.from(root.querySelectorAll('.inv-select-cb:checked'));
+      if (!bulkBar || !bulkSummary) return;
+      if (checked.length === 0) {
+        bulkBar.style.display = 'none';
+      } else {
+        const sum = checked.reduce((acc, el) => acc + Number(el.dataset.amt || 0), 0);
+        bulkBar.style.display = 'flex';
+        bulkSummary.textContent = `${checked.length} invoice(s) selected • ${BizUI.formatINR(sum)}`;
+      }
+    };
+    selectAllCb?.addEventListener('change', () => {
+      root.querySelectorAll('.inv-select-cb').forEach((cb) => {
+        cb.checked = selectAllCb.checked;
+      });
+      updateBulkBar();
+    });
+    root.querySelectorAll('.inv-select-cb').forEach((cb) => {
+      cb.addEventListener('change', updateBulkBar);
+    });
+    document.getElementById('bulkMarkPaidBtn')?.addEventListener('click', () => {
+      const ids = Array.from(root.querySelectorAll('.inv-select-cb:checked')).map((el) => el.value);
+      if (!ids.length) return;
+      let clearedSum = 0;
+      ids.forEach((id) => {
+        const inv = state.invoices.find((x) => x.id === id);
+        if (inv && inv.status === 'overdue') {
+          inv.status = 'paid';
+          inv.daysOverdue = 0;
+          clearedSum += inv.amount;
+        }
+      });
+      BizStore.addAudit(state, session.name, `Bulk marked ${ids.length} invoice(s) as PAID (${BizUI.formatINR(clearedSum)})`, 'finance');
+      BizUI.showResolveBurst();
+      BizUI.showToast({
+        title: `${ids.length} Payments Cleared`,
+        message: `${BizUI.formatINR(clearedSum)} collected and removed from overdue exposure.`,
+        severity: 'success'
+      });
+      renderView();
     });
 
     root.querySelectorAll('[data-remind]').forEach((btn) => {
