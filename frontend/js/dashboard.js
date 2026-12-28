@@ -1412,6 +1412,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <h3 class="card-title">Customer Invoices (${state.invoices.length})</h3>
               <p class="card-subtitle">Mark payments received to update risk KPIs instantly</p>
             </div>
+            <button class="btn btn-primary btn-sm" id="addInvoiceBtn" type="button">+ Add Invoice</button>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -1454,6 +1455,116 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('addInvoiceBtn')?.addEventListener('click', () => {
+      const nextCode = 'INV-' + (2075 + state.invoices.length);
+      const grace = state.rules.overdueDaysThreshold;
+      openModal('Add Customer Invoice & Score Aging', `
+        <form id="addInvoiceForm" class="auth-form">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Invoice Code</label>
+              <input class="form-control" name="id" value="${nextCode}" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Amount (₹)</label>
+              <input class="form-control" type="number" name="amount" min="100" value="95000" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Customer Name</label>
+            <input class="form-control" name="customer" placeholder="e.g. Bharat Retail Mart" required />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Due Date</label>
+              <input class="form-control" type="date" name="dueDate" value="2026-12-08" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Days Overdue (0 = Paid/Current)</label>
+              <input class="form-control" type="number" id="invOverdueInput" name="daysOverdue" min="0" value="20" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Payment History Note</label>
+            <select class="form-control" name="history">
+              <option>First delay</option>
+              <option>Occasional</option>
+              <option>Repeat delay</option>
+              <option>High value</option>
+              <option>Always on time</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;">
+            <span>Rule Check (grace: ${grace}d)</span>
+            <span class="badge badge-critical" id="invAgingBadge">Overdue Alert</span>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelInvBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Invoice</button>
+          </div>
+        </form>
+      `);
+
+      const updateAging = () => {
+        const days = Number(document.getElementById('invOverdueInput').value) || 0;
+        const badge = document.getElementById('invAgingBadge');
+        if (days === 0) {
+          badge.className = 'badge badge-low';
+          badge.textContent = 'Paid / On Time';
+        } else if (days > grace) {
+          badge.className = 'badge badge-critical';
+          badge.textContent = `Critical (${days}d > ${grace}d grace)`;
+        } else {
+          badge.className = 'badge badge-medium';
+          badge.textContent = `Overdue (${days}d — watch)`;
+        }
+      };
+      document.getElementById('invOverdueInput')?.addEventListener('input', updateAging);
+      updateAging();
+
+      document.getElementById('cancelInvBtn')?.addEventListener('click', closeModal);
+      document.getElementById('addInvoiceForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const id = fd.get('id').trim().toUpperCase();
+        if (state.invoices.some((x) => x.id.toUpperCase() === id)) {
+          BizUI.showToast({ title: 'Duplicate Invoice', message: `${id} already exists.`, severity: 'high' });
+          return;
+        }
+        const customer = fd.get('customer').trim();
+        const amount = Math.max(100, Number(fd.get('amount')));
+        const dueDate = fd.get('dueDate');
+        const daysOverdue = Math.max(0, Number(fd.get('daysOverdue')));
+        const history = fd.get('history');
+        const status = daysOverdue === 0 ? 'paid' : 'overdue';
+
+        state.invoices.unshift({ id, customer, amount, dueDate, daysOverdue, status, history });
+
+        if (daysOverdue > grace) {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `${customer} invoice overdue by ${daysOverdue} days`,
+            category: 'Payment',
+            likelihood: daysOverdue >= 25 ? 5 : 4,
+            impact: amount >= 150000 ? 5 : 4,
+            reason: `${BizUI.formatINR(amount)} receivable past ${grace}-day grace window.`,
+            recommendation: 'Send formal payment reminder and follow up with accounts lead.',
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Payment Risk Triggered', message: `${id} (${customer}) exceeded ${grace}-day grace window.`, severity: 'critical' });
+        } else if (status === 'overdue') {
+          BizUI.showToast({ title: 'Overdue Invoice Added', message: `${id} queued for reminder follow-up.`, severity: 'medium' });
+        } else {
+          BizUI.showToast({ title: 'Invoice Recorded', message: `${id} (${BizUI.formatINR(amount)}) marked paid.`, severity: 'success' });
+        }
+
+        BizStore.addAudit(state, session.name, `Added invoice ${id} for ${customer} (${BizUI.formatINR(amount)}, ${status})`, 'finance');
+        closeModal();
+        renderView();
+      });
+    });
 
     root.querySelectorAll('[data-pay]').forEach((btn) => {
       btn.addEventListener('click', () => {
