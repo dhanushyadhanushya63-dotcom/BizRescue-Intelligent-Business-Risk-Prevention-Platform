@@ -1089,10 +1089,13 @@ document.addEventListener('DOMContentLoaded', () => {
               <h3 class="card-title">Inventory Stock Levels</h3>
               <p class="card-subtitle">Monitor low stock reorder signals and excess working capital</p>
             </div>
-            <div class="filter-pills">
-              ${['all', 'low', 'excess', 'healthy'].map((f) => `
-                <button class="pill-btn ${inventoryFilter === f ? 'is-active' : ''}" data-if="${f}">${f[0].toUpperCase() + f.slice(1)}</button>
-              `).join('')}
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+              <div class="filter-pills">
+                ${['all', 'low', 'excess', 'healthy'].map((f) => `
+                  <button class="pill-btn ${inventoryFilter === f ? 'is-active' : ''}" data-if="${f}">${f[0].toUpperCase() + f.slice(1)}</button>
+                `).join('')}
+              </div>
+              <button class="btn btn-primary btn-sm" id="addProductBtn" type="button">+ Add Product</button>
             </div>
           </div>
 
@@ -1140,6 +1143,136 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('addProductBtn')?.addEventListener('click', () => {
+      const nextSku = 'INV-' + (101 + state.inventory.length);
+      openModal('Add Inventory Product & Evaluate Stock', `
+        <form id="addProductForm" class="auth-form">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">SKU Code</label>
+              <input class="form-control" name="sku" value="${nextSku}" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Category</label>
+              <input class="form-control" name="category" placeholder="Packaging" value="Packaging" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Product Name</label>
+            <input class="form-control" name="name" placeholder="e.g. Heavy Duty Packing Tape" required />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Stock On Hand</label>
+              <input class="form-control" type="number" name="stock" id="invStockInput" min="0" value="35" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Safe Minimum Level</label>
+              <input class="form-control" type="number" name="safeLevel" id="invSafeInput" min="1" value="100" required />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Excess Threshold</label>
+              <input class="form-control" type="number" name="excessLevel" id="invExcessInput" min="10" value="350" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Days Cover / Unit Cost (₹)</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <input class="form-control" type="number" name="daysLeft" min="1" value="4" title="Days of stock cover" required />
+                <input class="form-control" type="number" name="unitCost" min="1" value="150" title="Unit cost in INR" required />
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;">
+            <span>Calculated Stock Status</span>
+            <span class="badge badge-high" id="invLiveBadge">Low Stock — Reorder Alert</span>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelProdBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Product</button>
+          </div>
+        </form>
+      `);
+
+      const updateBadge = () => {
+        const s = Number(document.getElementById('invStockInput').value) || 0;
+        const safe = Math.max(1, Number(document.getElementById('invSafeInput').value) || 1);
+        const exc = Math.max(safe + 1, Number(document.getElementById('invExcessInput').value) || safe + 10);
+        const badge = document.getElementById('invLiveBadge');
+        if (s < safe) {
+          badge.className = 'badge badge-high';
+          badge.textContent = 'Low Stock — Reorder Alert';
+        } else if (s > exc) {
+          badge.className = 'badge badge-medium';
+          badge.textContent = 'Excess Stock — Capital Tied Up';
+        } else {
+          badge.className = 'badge badge-low';
+          badge.textContent = 'Healthy Stock Buffer';
+        }
+      };
+
+      ['invStockInput', 'invSafeInput', 'invExcessInput'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', updateBadge);
+      });
+      updateBadge();
+
+      document.getElementById('cancelProdBtn')?.addEventListener('click', closeModal);
+      document.getElementById('addProductForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const sku = fd.get('sku').trim().toUpperCase();
+        if (state.inventory.some((x) => x.sku.toUpperCase() === sku)) {
+          BizUI.showToast({ title: 'Duplicate SKU', message: `${sku} already exists in inventory.`, severity: 'high' });
+          return;
+        }
+        const name = fd.get('name').trim();
+        const category = fd.get('category').trim();
+        const stock = Math.max(0, Number(fd.get('stock')));
+        const safeLevel = Math.max(1, Number(fd.get('safeLevel')));
+        const excessLevel = Math.max(safeLevel + 1, Number(fd.get('excessLevel')));
+        const daysLeft = Math.max(1, Number(fd.get('daysLeft')));
+        const unitCost = Math.max(1, Number(fd.get('unitCost')));
+        const status = stock < safeLevel ? 'low' : stock > excessLevel ? 'excess' : 'healthy';
+
+        state.inventory.unshift({ sku, name, category, stock, safeLevel, excessLevel, unitCost, status, daysLeft });
+
+        if (status === 'low') {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `${name} below safe buffer (${stock}/${safeLevel})`,
+            category: 'Inventory',
+            likelihood: stock === 0 ? 5 : 4,
+            impact: daysLeft <= 4 ? 4 : 3,
+            reason: `${daysLeft} days of stock cover remaining vs safe minimum ${safeLevel}.`,
+            recommendation: `Place reorder for at least ${safeLevel} units.`,
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Low Stock Alert', message: `${name} (${sku}) added below safe minimum.`, severity: 'high' });
+        } else if (status === 'excess') {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `Excess stock flagged in ${name}`,
+            category: 'Inventory',
+            likelihood: 2,
+            impact: 3,
+            reason: `${stock} units exceed excess limit of ${excessLevel} (tying up working capital).`,
+            recommendation: 'Consider bundle discount or branch transfer to free cash.',
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Excess Stock Warning', message: `${name} exceeds configured excess buffer.`, severity: 'medium' });
+        } else {
+          BizUI.showToast({ title: 'Product Added', message: `${name} (${sku}) is within a healthy stock buffer.`, severity: 'success' });
+        }
+
+        BizStore.addAudit(state, session.name, `Added inventory SKU ${sku} (${name}, status: ${status})`, 'system');
+        closeModal();
+        renderView();
+      });
+    });
 
     root.querySelectorAll('[data-if]').forEach((b) => {
       b.addEventListener('click', () => {
