@@ -1478,10 +1478,15 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           </div>
 
+          <div id="bulkRestockBar" style="display:none;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;margin-bottom:12px;border-radius:var(--radius-sm);background:var(--brand-soft);border:1px solid rgba(15,118,110,0.28);font-size:0.85rem;">
+            <strong id="bulkRestockSummary" style="color:var(--brand);">0 low-stock SKU(s) selected</strong>
+            <button class="btn btn-primary btn-sm" id="bulkRestockBtn" type="button">Restock Selected ✓</button>
+          </div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
+                  <th style="width:34px;"><input type="checkbox" id="selectAllLowStock" aria-label="Select all low stock SKUs" style="accent-color:var(--brand);cursor:pointer;" /></th>
                   <th>SKU / Product</th>
                   <th>On Hand vs Safe</th>
                   <th>Stock Cover</th>
@@ -1497,6 +1502,9 @@ document.addEventListener('DOMContentLoaded', () => {
                   const barCol = isLow ? 'var(--risk-high)' : isExcess ? 'var(--accent)' : 'var(--risk-low)';
                   return `
                     <tr>
+                      <td>
+                        ${isLow ? `<input type="checkbox" class="inv-low-cb" value="${item.sku}" aria-label="Select ${item.sku}" style="accent-color:var(--brand);cursor:pointer;" />` : ''}
+                      </td>
                       <td>
                         <strong style="color:var(--text);">${BizUI.escapeHtml(item.name)}</strong>
                         <div style="font-size:0.75rem;color:var(--text-muted);">${item.sku} • ${item.category}</div>
@@ -1780,6 +1788,42 @@ document.addEventListener('DOMContentLoaded', () => {
           renderView();
         });
       });
+    });
+
+    // Bulk Restock workflow
+    const bulkRestockBar = document.getElementById('bulkRestockBar');
+    const bulkRestockSummary = document.getElementById('bulkRestockSummary');
+    const selectAllLow = document.getElementById('selectAllLowStock');
+    const updateBulkRestockBar = () => {
+      const checked = Array.from(root.querySelectorAll('.inv-low-cb:checked'));
+      if (!bulkRestockBar || !bulkRestockSummary) return;
+      if (!checked.length) {
+        bulkRestockBar.style.display = 'none';
+      } else {
+        bulkRestockBar.style.display = 'flex';
+        bulkRestockSummary.textContent = `${checked.length} low-stock SKU(s) selected for restock`;
+      }
+    };
+    selectAllLow?.addEventListener('change', () => {
+      root.querySelectorAll('.inv-low-cb').forEach((cb) => { cb.checked = selectAllLow.checked; });
+      updateBulkRestockBar();
+    });
+    root.querySelectorAll('.inv-low-cb').forEach((cb) => cb.addEventListener('change', updateBulkRestockBar));
+    document.getElementById('bulkRestockBtn')?.addEventListener('click', () => {
+      const skus = Array.from(root.querySelectorAll('.inv-low-cb:checked')).map((el) => el.value);
+      if (!skus.length) return;
+      skus.forEach((sku) => {
+        const it = state.inventory.find((x) => x.sku === sku);
+        if (it) {
+          it.stock += it.safeLevel;
+          it.daysLeft += 14;
+          it.status = 'healthy';
+        }
+      });
+      BizStore.addAudit(state, session.name, `Bulk restocked ${skus.length} low-stock SKU(s): ${skus.join(', ')}`, 'action');
+      BizUI.showResolveBurst();
+      BizUI.showToast({ title: `${skus.length} SKUs Restocked`, message: 'All selected items are now above safe level.', severity: 'success' });
+      renderView();
     });
 
     root.querySelectorAll('[data-reorder]').forEach((b) => {
