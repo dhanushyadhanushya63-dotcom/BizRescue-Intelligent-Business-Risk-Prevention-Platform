@@ -1412,8 +1412,35 @@ document.addEventListener('DOMContentLoaded', () => {
       items = items.filter((i) => i.name.toLowerCase().includes(searchQuery) || i.sku.toLowerCase().includes(searchQuery));
     }
 
+    const invTotalSkus = state.inventory.length;
+    const invLowCount = state.inventory.filter((i) => i.stock < i.safeLevel).length;
+    const invExcessCount = state.inventory.filter((i) => i.stock > i.excessLevel).length;
+    const invTotalVal = state.inventory.reduce((s, i) => s + (i.stock * (i.unitCost || 0)), 0);
+
     root.innerHTML = `
       <div class="view-panel">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Total SKUs</div>
+            <div class="kpi-value">${invTotalSkus}</div>
+            <div class="kpi-meta">${invTotalSkus - invLowCount - invExcessCount} healthy buffer</div>
+          </div>
+          <div class="kpi-card is-high">
+            <div class="kpi-label">Low Stock SKUs</div>
+            <div class="kpi-value" style="color:var(--risk-high);">${invLowCount}</div>
+            <div class="kpi-meta">Below safe reorder point</div>
+          </div>
+          <div class="kpi-card is-medium">
+            <div class="kpi-label">Excess Stock SKUs</div>
+            <div class="kpi-value" style="color:var(--risk-medium);">${invExcessCount}</div>
+            <div class="kpi-meta">Working capital watch</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Stock Valuation</div>
+            <div class="kpi-value" style="font-size:1.6rem;">${BizUI.formatINR(invTotalVal)}</div>
+            <div class="kpi-meta">Total on-hand cost basis</div>
+          </div>
+        </div>
         <div class="card">
           <div class="card-header">
             <div>
