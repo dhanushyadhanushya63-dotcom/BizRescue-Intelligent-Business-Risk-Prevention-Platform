@@ -807,7 +807,10 @@ document.addEventListener('DOMContentLoaded', () => {
               <h3 class="card-title">Supplier Delivery Scorecards</h3>
               <p class="card-subtitle">Rule: Late rate above <strong>${threshold}%</strong> flags supplier for review</p>
             </div>
-            <button class="btn btn-primary" id="addSupplierBtn">+ Add Supplier</button>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button class="btn btn-secondary" id="importSupCsvBtn" type="button">Import CSV</button>
+              <button class="btn btn-primary" id="addSupplierBtn" type="button">+ Add Supplier</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -857,6 +860,135 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('importSupCsvBtn')?.addEventListener('click', () => {
+      let parsedRows = [];
+      openModal('Import Suppliers from CSV', `
+        <div class="auth-form">
+          <p style="font-size:0.84rem;color:var(--text-muted);margin:0;">
+            Upload a CSV with columns: <code>name,category,dependency,totalDeliveries,lateDeliveries,leadDays</code>.
+          </p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="file" id="supCsvFileInput" accept=".csv,text/csv" class="form-control" style="flex:1;" />
+            <button type="button" class="btn btn-ghost btn-sm" id="dlSupSampleBtn">Sample CSV</button>
+          </div>
+          <div id="supCsvPreview" style="max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;font-size:0.82rem;color:var(--text-muted);">
+            Choose a CSV file to preview and score suppliers before importing.
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelCsvBtn">Cancel</button>
+            <button type="button" class="btn btn-primary" id="confirmCsvImportBtn" disabled>Import &amp; Score</button>
+          </div>
+        </div>
+      `);
+
+      document.getElementById('cancelCsvBtn')?.addEventListener('click', closeModal);
+      document.getElementById('dlSupSampleBtn')?.addEventListener('click', () => {
+        const sample = [
+          'name,category,dependency,totalDeliveries,lateDeliveries,leadDays',
+          'Titan Cargo Movers,Freight,High,12,5,6',
+          'PurePack Cartons,Packaging,Medium,20,2,4',
+          'RapidLine Couriers,Logistics,Critical,10,4,5'
+        ].join('\n');
+        const blob = new Blob([sample], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'bizrescue-suppliers-sample.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('supCsvFileInput')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        const preview = document.getElementById('supCsvPreview');
+        const confirmBtn = document.getElementById('confirmCsvImportBtn');
+        parsedRows = [];
+        if (!file) {
+          confirmBtn.disabled = true;
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const lines = String(reader.result || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          const dataLines = lines.filter((l, idx) => !(idx === 0 && l.toLowerCase().startsWith('name,')));
+          parsedRows = dataLines.map((line) => {
+            const parts = line.split(',').map((v) => v.trim().replace(/^"|"$/g, ''));
+            const name = parts[0] || '';
+            const category = parts[1] || 'General';
+            const dependency = ['Low', 'Medium', 'High', 'Critical'].includes(parts[2]) ? parts[2] : 'Medium';
+            const totalDeliveries = Math.max(1, Number(parts[3]) || 1);
+            const lateDeliveries = Math.min(totalDeliveries, Math.max(0, Number(parts[4]) || 0));
+            const leadDays = Math.max(1, Number(parts[5]) || 5);
+            const latePct = Math.round((lateDeliveries / totalDeliveries) * 100);
+            return { name, category, dependency, totalDeliveries, lateDeliveries, leadDays, latePct };
+          }).filter((r) => r.name.length > 0);
+
+          if (!parsedRows.length) {
+            preview.innerHTML = `<span style="color:var(--risk-critical);">No valid supplier rows found in this CSV.</span>`;
+            confirmBtn.disabled = true;
+            return;
+          }
+
+          preview.innerHTML = `
+            <table class="data-table" style="font-size:0.78rem;">
+              <thead><tr><th>Supplier</th><th>Late</th><th>Status</th></tr></thead>
+              <tbody>
+                ${parsedRows.map((r) => {
+                  const flagged = r.latePct > state.rules.supplierLateThreshold;
+                  return `<tr>
+                    <td><strong>${BizUI.escapeHtml(r.name)}</strong><div style="font-size:0.70rem;color:var(--text-muted);">${BizUI.escapeHtml(r.category)} • ${r.dependency}</div></td>
+                    <td>${r.lateDeliveries}/${r.totalDeliveries} (${r.latePct}%)</td>
+                    <td>${flagged ? '<span class="badge badge-critical">Review</span>' : '<span class="badge badge-low">Healthy</span>'}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>`;
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = `Import ${parsedRows.length} Suppliers`;
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('confirmCsvImportBtn')?.addEventListener('click', () => {
+        if (!parsedRows.length) return;
+        let flaggedCount = 0;
+        parsedRows.forEach((r) => {
+          state.suppliers.unshift({
+            id: 'SUP-' + String(state.suppliers.length + 1).padStart(2, '0'),
+            name: r.name,
+            category: r.category,
+            dependency: r.dependency,
+            totalDeliveries: r.totalDeliveries,
+            lateDeliveries: r.lateDeliveries,
+            reliability: Math.max(0, 100 - r.latePct),
+            leadDays: r.leadDays
+          });
+          if (r.latePct > state.rules.supplierLateThreshold) {
+            flaggedCount++;
+            state.risks.unshift({
+              id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+              title: `${r.name} late delivery rate hit ${r.latePct}%`,
+              category: 'Supplier',
+              likelihood: r.latePct >= 50 ? 5 : r.latePct >= 35 ? 4 : 3,
+              impact: r.dependency === 'Critical' ? 5 : 4,
+              reason: `${r.lateDeliveries} late out of ${r.totalDeliveries} total (imported CSV, threshold ${state.rules.supplierLateThreshold}%).`,
+              recommendation: 'Review SLA terms and keep backup supplier ready.',
+              status: 'open',
+              time: 'Just now'
+            });
+          }
+        });
+        BizStore.addAudit(state, session.name, `Imported ${parsedRows.length} suppliers via CSV (${flaggedCount} flagged)`, 'system');
+        closeModal();
+        BizUI.showToast({
+          title: flaggedCount ? `CSV Imported • ${flaggedCount} Alert(s)` : 'CSV Import Complete',
+          message: `Added ${parsedRows.length} suppliers and ran automated late-rate scoring.`,
+          severity: flaggedCount ? 'critical' : 'success'
+        });
+        renderView();
+      });
+    });
 
     document.getElementById('addSupplierBtn')?.addEventListener('click', () => {
       openModal('Add Supplier & Evaluate Risk', `
