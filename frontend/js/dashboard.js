@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let riskFilter = 'all';
   let matrixFilter = null; // { l, i }
   let inventoryFilter = 'all';
+  let invoiceFilter = 'all';
   let searchQuery = '';
 
   // Hydrate user profile chip
@@ -1413,9 +1414,20 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="card-header">
             <div>
               <h3 class="card-title">Customer Invoices (${state.invoices.length})</h3>
-              <p class="card-subtitle">Mark payments received to update risk KPIs instantly</p>
+              <p class="card-subtitle">Filter by payment status or export aging report</p>
             </div>
-            <button class="btn btn-primary btn-sm" id="addInvoiceBtn" type="button">+ Add Invoice</button>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="filter-pills" id="invoiceFilterPills">
+                ${[
+                  { k: 'all', l: 'All' },
+                  { k: 'overdue', l: 'Overdue' },
+                  { k: 'critical', l: 'Critical 20d+' },
+                  { k: 'paid', l: 'Paid' }
+                ].map((f) => `<button class="pill-btn ${invoiceFilter === f.k ? 'is-active' : ''}" data-invf="${f.k}">${f.l}</button>`).join('')}
+              </div>
+              <button class="btn btn-secondary btn-sm" id="exportInvoicesCsvBtn" type="button">Export CSV</button>
+              <button class="btn btn-primary btn-sm" id="addInvoiceBtn" type="button">+ Add Invoice</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -1430,7 +1442,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 </tr>
               </thead>
               <tbody>
-                ${state.invoices.map((inv) => {
+                ${state.invoices.filter((inv) => {
+                  if (searchQuery && !inv.customer.toLowerCase().includes(searchQuery) && !inv.id.toLowerCase().includes(searchQuery)) return false;
+                  if (invoiceFilter === 'overdue') return inv.status === 'overdue';
+                  if (invoiceFilter === 'critical') return inv.status === 'overdue' && inv.daysOverdue >= 20;
+                  if (invoiceFilter === 'paid') return inv.status === 'paid';
+                  return true;
+                }).map((inv) => {
                   const custInit = inv.customer.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
                   const custTone = inv.status === 'paid' ? '' : inv.daysOverdue >= 20 ? 'tone-rose' : 'tone-blue';
                   return `
@@ -1458,6 +1476,34 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    root.querySelectorAll('[data-invf]').forEach((b) => {
+      b.addEventListener('click', () => {
+        invoiceFilter = b.dataset.invf;
+        renderFinance(root);
+      });
+    });
+
+    document.getElementById('exportInvoicesCsvBtn')?.addEventListener('click', () => {
+      const headers = ['Invoice', 'Customer', 'AmountINR', 'DueDate', 'DaysOverdue', 'Status', 'History'];
+      const lines = [headers.join(',')].concat(state.invoices.map((i) => [
+        i.id,
+        `"${i.customer.replace(/"/g, '""')}"`,
+        i.amount,
+        i.dueDate,
+        i.daysOverdue,
+        i.status,
+        `"${(i.history || '').replace(/"/g, '""')}"`
+      ].join(',')));
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'bizrescue-invoices.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      BizUI.showToast({ title: 'Invoices Exported', message: 'Downloaded bizrescue-invoices.csv.', severity: 'success' });
+    });
 
     document.getElementById('addExpenseBtn')?.addEventListener('click', () => {
       const spikeLimit = state.rules.expenseSpikeThreshold;
