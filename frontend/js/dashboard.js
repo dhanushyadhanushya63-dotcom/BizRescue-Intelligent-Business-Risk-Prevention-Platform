@@ -1511,7 +1511,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${isLow ? `<span class="badge badge-high">Low Stock</span>` : isExcess ? `<span class="badge badge-medium">Excess</span>` : `<span class="badge badge-low">Healthy</span>`}
                       </td>
                       <td>
-                        ${isLow ? `<button class="btn btn-primary btn-sm" data-reorder="${item.sku}">Restock +${item.safeLevel}</button>` : `<span style="font-size:0.80rem;color:var(--text-muted);">Monitor</span>`}
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <button class="btn btn-ghost btn-sm" data-edit-inv="${item.sku}" style="padding:5px 8px;">Edit</button>
+                          ${isLow ? `<button class="btn btn-primary btn-sm" data-reorder="${item.sku}">Restock +${item.safeLevel}</button>` : ''}
+                        </div>
                       </td>
                     </tr>`;
                 }).join('')}
@@ -1665,6 +1668,64 @@ document.addEventListener('DOMContentLoaded', () => {
       b.addEventListener('click', () => {
         inventoryFilter = b.dataset.if;
         renderInventory(root);
+      });
+    });
+
+    root.querySelectorAll('[data-edit-inv]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const item = state.inventory.find((i) => i.sku === b.dataset.editInv);
+        if (!item) return;
+        openModal(`Edit SKU • ${item.sku}`, `
+          <form id="editInvForm" class="auth-form">
+            <div class="form-group">
+              <label class="form-label">Product Name</label>
+              <input class="form-control" name="name" value="${BizUI.escapeHtml(item.name)}" required />
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label class="form-label">Stock On Hand</label>
+                <input class="form-control" type="number" name="stock" min="0" value="${item.stock}" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Safe Minimum</label>
+                <input class="form-control" type="number" name="safeLevel" min="1" value="${item.safeLevel}" required />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label class="form-label">Excess Threshold</label>
+                <input class="form-control" type="number" name="excessLevel" min="1" value="${item.excessLevel}" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Days Cover / Unit Cost (₹)</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <input class="form-control" type="number" name="daysLeft" min="1" value="${item.daysLeft}" required />
+                  <input class="form-control" type="number" name="unitCost" min="1" value="${item.unitCost || 100}" required />
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" id="cancelEditInvBtn">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+          </form>
+        `);
+        document.getElementById('cancelEditInvBtn')?.addEventListener('click', closeModal);
+        document.getElementById('editInvForm')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          item.name = fd.get('name').trim();
+          item.stock = Math.max(0, Number(fd.get('stock')));
+          item.safeLevel = Math.max(1, Number(fd.get('safeLevel')));
+          item.excessLevel = Math.max(item.safeLevel + 1, Number(fd.get('excessLevel')));
+          item.daysLeft = Math.max(1, Number(fd.get('daysLeft')));
+          item.unitCost = Math.max(1, Number(fd.get('unitCost')));
+          item.status = item.stock < item.safeLevel ? 'low' : item.stock > item.excessLevel ? 'excess' : 'healthy';
+          BizStore.addAudit(state, session.name, `Updated SKU ${item.sku} (${item.stock}/${item.safeLevel}, ${item.status})`, 'system');
+          closeModal();
+          BizUI.showToast({ title: 'SKU Updated', message: `${item.sku} saved (${item.status}).`, severity: 'success' });
+          renderView();
+        });
       });
     });
 
