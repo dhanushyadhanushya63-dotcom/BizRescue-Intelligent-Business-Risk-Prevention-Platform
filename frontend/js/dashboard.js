@@ -737,6 +737,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <select id="actionModuleFilter" class="form-control" style="width:auto;padding:8px 12px;font-size:0.84rem;" aria-label="Filter by module">
               ${['all', 'Supplier', 'Inventory', 'Payment', 'Finance', 'Sales', 'Simulator'].map((m) => `<option value="${m}" ${actionModuleFilter === m ? 'selected' : ''}>${m === 'all' ? 'All Modules' : m}</option>`).join('')}
             </select>
+            <button class="btn btn-secondary btn-sm" id="exportActionsCsvBtn" type="button">Export CSV</button>
             <button class="btn btn-primary" id="newActionBtn">+ New Action</button>
           </div>
         </div>
@@ -811,6 +812,28 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('actionModuleFilter')?.addEventListener('change', (e) => {
       actionModuleFilter = e.target.value;
       renderActions(root);
+    });
+
+    document.getElementById('exportActionsCsvBtn')?.addEventListener('click', () => {
+      const headers = ['ID', 'Title', 'Module', 'Owner', 'DueDate', 'Severity', 'Status', 'Notes'];
+      const lines = [headers.join(',')].concat(state.actions.map((a) => [
+        a.id,
+        `"${String(a.title).replace(/"/g, '""')}"`,
+        a.module,
+        `"${String(a.owner).replace(/"/g, '""')}"`,
+        a.dueDate,
+        a.severity,
+        a.status,
+        `"${String(a.note || '').replace(/"/g, '""')}"`
+      ].join(',')));
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'bizrescue-actions.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+      BizUI.showToast({ title: 'Actions Exported', message: 'Downloaded bizrescue-actions.csv.', severity: 'success' });
     });
 
     document.getElementById('newActionBtn')?.addEventListener('click', () => openAddActionModal());
