@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BizRescue — Intelligent Business Risk Prevention Platform</title>
+  <meta name="description" content="Spot business risks early. Understand their impact. Turn warnings into trackable actions." />
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/landing.css" />
+</head>
+<body>
+
+  <!-- Navbar -->
+  <header class="site-nav" id="siteNav">
+    <div class="container nav-inner">
+      <a href="index.html" class="brand-mark" aria-label="BizRescue Home">
+        <span class="brand-icon">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </span>
+        <span class="brand-word">Biz<span>Rescue</span></span>
+      </a>
+
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#problem">Why BizRescue</a></li>
+        <li><a href="#modules">Modules</a></li>
+        <li><a href="#how-it-works">How It Works</a></li>
+        <li><a href="#preview">Dashboard Preview</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <button class="icon-btn" data-theme-toggle aria-label="Toggle theme"></button>
+        <a href="login.html" class="btn btn-ghost">Log in</a>
+        <a href="register.html" class="btn btn-primary">Get Started</a>
+        <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero with Interactive Radar Sweep -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="hero-eyebrow reveal is-visible">
+            <span class="pulse-dot teal"></span>
+            Early-warning workspace for growing businesses
+          </div>
+          <h1 class="hero-title reveal is-visible">
+            Spot business risks early. Turn warnings into <span class="highlight">trackable actions.</span>
+          </h1>
+          <p class="hero-subtitle reveal is-visible">
+            Stop discovering late suppliers, low stock, and overdue invoices when it's already too late. BizRescue brings your daily business signals into one calm, explainable workspace.
+          </p>
+          <div class="hero-cta reveal is-visible">
+            <a href="register.html" class="btn btn-primary btn-lg">
+              Create Free Account
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
+            </a>
+            <a href="login.html" class="btn btn-secondary btn-lg">
+              Try Owner Demo
+            </a>
+          </div>
+
+          <div class="hero-metrics reveal is-visible">
+            <div class="hero-metric">
+              <strong>5 Domains</strong>
+              <span>Supplier, Stock, Cash, Sales &amp; Pay</span>
+            </div>
+            <div class="hero-metric">
+              <strong>1 – 25 Score</strong>
+              <span>Transparent Likelihood × Impact</span>
+            </div>
+            <div class="hero-metric">
+              <strong>Zero Guesswork</strong>
+              <span>Clear rule-based explanations</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Animated Radar Stage -->
+        <div class="reveal is-visible">
+          <div class="radar-stage" aria-label="Interactive business risk radar">
+            <div class="radar-circle">
+              <div class="radar-ring r1"></div>
+              <div class="radar-ring r2"></div>
+              <div class="radar-ring r3"></div>
+              <div class="radar-sonar"></div>
+              <div class="radar-sonar s2"></div>
+              <div class="radar-sonar s3"></div>
+              <div class="radar-axis-h"></div>
+              <div class="radar-axis-v"></div>
+              <div class="radar-sweep"></div>
+            </div>
+
+            <div class="radar-center" title="BizRescue Risk Engine">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+                <path d="m9 12 2 2 4-4"/>
+              </svg>
+            </div>
+
+            <button class="radar-node n-supplier critical is-active" type="button"
+              data-title="Supplier Risk • Score 20 (Critical)"
+              data-desc="MetroPack Industries: 4 of 10 deliveries arrived late (40% vs 30% rule limit).">
+              <span class="dot"></span>
+              <span>Supplier Delay<small>40% late rate</small></span>
+            </button>
+
+            <button class="radar-node n-inventory high" type="button"
+              data-title="Inventory Risk • Score 16 (High)"
+              data-desc="Thermal Shipping Labels have only 3 days of stock cover remaining (42 vs 120 safe).">
+              <span class="dot"></span>
+              <span>Low Stock<small>7 items flagged</small></span>
+            </button>
+
+            <button class="radar-node n-payment critical" type="button"
+              data-title="Payment Risk • Score 20 (Critical)"
+              data-desc="Southern Foods invoice (₹2,12,000) is 22 days past the agreed payment window.">
+              <span class="dot"></span>
+              <span>Overdue Invoices<small>12 pending</small></span>
+            </button>
+
+            <button class="radar-node n-finance high" type="button"
+              data-title="Financial Risk • Score 20 (Critical)"
+              data-desc="Freight & fuel costs jumped +35.8% month-over-month above your budget buffer.">
+              <span class="dot"></span>
+              <span>Expense Spike<small>+35.8% MoM</small></span>
+            </button>
+
+            <button class="radar-node n-sales medium" type="button"
+              data-title="Sales Risk • Score 12 (High)"
+              data-desc="Salem Hub warehouse label sales dipped 16.5% compared to the previous quarter.">
+              <span class="dot"></span>
+              <span>Sales Dip<small>2 branches down</small></span>
+            </button>
+          </div>
+
+          <div class="radar-tooltip-bar" id="radarReadout">
+            <div>
+              <strong id="radarTitle">Supplier Risk • Score 20 (Critical)</strong>
+              <div id="radarDesc" style="font-size:0.80rem;color:var(--text-muted);">MetroPack Industries: 4 of 10 deliveries arrived late (40% vs 30% rule limit).</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="homeAlertDemoBtn" title="Play alert message with sound">
+              <span class="pulse-dot"></span>
+              Play Alert
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Business Risk Signal Ticker -->
+    <div class="signal-ticker" aria-label="Live risk signal ticker">
+      <div class="ticker-track">
+        <span class="ticker-item"><span class="badge badge-critical">Critical</span> MetroPack Industries <small>40% late deliveries</small></span>
+        <span class="ticker-item"><span class="badge badge-high">High</span> Thermal Shipping Labels <small>3 days stock cover</small></span>
+        <span class="ticker-item"><span class="badge badge-critical">Critical</span> Southern Foods LLP <small>₹2.12L overdue 22d</small></span>
+        <span class="ticker-item"><span class="badge badge-critical">Critical</span> Freight &amp; Fuel <small>+35.8% MoM spike</small></span>
+        <span class="ticker-item"><span class="badge badge-medium">Watch</span> Salem Hub Revenue <small>-16.5% vs Q3</small></span>
+        <span class="ticker-item"><span class="badge badge-low">Resolved</span> Madurai Receipt Rolls <small>40 units transferred</small></span>
+        <!-- Duplicate for seamless loop -->
+        <span class="ticker-item"><span class="badge badge-critical">Critical</span> MetroPack Industries <small>40% late deliveries</small></span>
+        <span class="ticker-item"><span class="badge badge-high">High</span> Thermal Shipping Labels <small>3 days stock cover</small></span>
+        <span class="ticker-item"><span class="badge badge-critical">Critical</span> Southern Foods LLP <small>₹2.12L overdue 22d</small></span>
+        <span class="ticker-item"><span class="badge badge-critical">Critical</span> Freight &amp; Fuel <small>+35.8% MoM spike</small></span>
+        <span class="ticker-item"><span class="badge badge-medium">Watch</span> Salem Hub Revenue <small>-16.5% vs Q3</small></span>
+        <span class="ticker-item"><span class="badge badge-low">Resolved</span> Madurai Receipt Rolls <small>40 units transferred</small></span>
+      </div>
+    </div>
+
+    <!-- Problem -> Solution -->
+    <section class="section section-alt" id="problem">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">01 • The Opportunity</span>
+          <h2>From reactive firefighting to calm, proactive control</h2>
+          <p>Small businesses already have warning signs — they're just buried across spreadsheets, messages, and invoices.</p>
+        </div>
+
+        <div class="compare-grid">
+          <div class="compare-card before reveal reveal-delay-1">
+            <h3>
+              <span class="badge badge-high">Before</span>
+              Scattered Business Signals
+            </h3>
+            <ul class="compare-list">
+              <li><span class="li-icon">!</span>Supplier deliveries are repeatedly late before anyone notices.</li>
+              <li><span class="li-icon">!</span>Fast-moving stock quietly falls below the safe reorder level.</li>
+              <li><span class="li-icon">!</span>Customer invoices become overdue across separate Excel sheets.</li>
+              <li><span class="li-icon">!</span>Expenses spike unexpectedly and squeeze monthly cash flow.</li>
+              <li><span class="li-icon">!</span>Sales dip across branches without a clear action owner.</li>
+            </ul>
+          </div>
+
+          <div class="compare-arrow reveal reveal-delay-2" aria-hidden="true">→</div>
+
+          <div class="compare-card after reveal reveal-delay-3">
+            <h3>
+              <span class="badge badge-brand">With BizRescue</span>
+              One Early-Warning Workspace
+            </h3>
+            <ul class="compare-list">
+              <li><span class="li-icon">✓</span>Collect suppliers, stock, invoices, expenses &amp; sales in one place.</li>
+              <li><span class="li-icon">✓</span>Apply transparent, configurable rules you can understand immediately.</li>
+              <li><span class="li-icon">✓</span>Prioritise risks clearly by Likelihood × Impact (1–25 score).</li>
+              <li><span class="li-icon">✓</span>Notify the right team member with full context &amp; next steps.</li>
+              <li><span class="li-icon">✓</span>Assign actions, resolve warnings, and track risk history over time.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Modules -->
+    <section class="section" id="modules">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">02 • Product Scope</span>
+          <h2>Six focused modules built for real business decisions</h2>
+          <p>Every module connects detection → clear recommendation → assigned action → measurable outcome.</p>
+        </div>
+
+        <div class="modules-grid">
+          <article class="module-card reveal reveal-delay-1">
+            <div class="module-top">
+              <div class="module-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 17h4V5H2v12h3m15 0h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+              </div>
+              <span class="module-num">01</span>
+            </div>
+            <h3>Supplier Risk</h3>
+            <p>Catch repeat late deliveries before they halt your orders or disappoint customers.</p>
+            <div class="module-tags"><span>Late deliveries</span><span>Reliability</span><span>Dependency</span></div>
+          </article>
+
+          <article class="module-card reveal reveal-delay-2">
+            <div class="module-top">
+              <div class="module-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7.5 4.27 9 5.15M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
+              </div>
+              <span class="module-num">02</span>
+            </div>
+            <h3>Inventory Risk</h3>
+            <p>Balance safe buffers to prevent both stockouts and cash tied up in excess goods.</p>
+            <div class="module-tags"><span>Low stock</span><span>Excess stock</span><span>Reorder alerts</span></div>
+          </article>
+
+          <article class="module-card reveal reveal-delay-3">
+            <div class="module-top">
+              <div class="module-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></svg>
+              </div>
+              <span class="module-num">03</span>
+            </div>
+            <h3>Payment Risk</h3>
+            <p>Spot overdue customer invoices early and protect your working capital.</p>
+            <div class="module-tags"><span>Overdue aging</span><span>Payment history</span><span>Follow-ups</span></div>
+          </article>
+
+          <article class="module-card reveal reveal-delay-1">
+            <div class="module-top">
+              <div class="module-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+              </div>
+              <span class="module-num">04</span>
+            </div>
+            <h3>Financial Risk</h3>
+            <p>Compare monthly expenses against budget to catch silent cost spikes quickly.</p>
+            <div class="module-tags"><span>Expense spikes</span><span>Budget variance</span><span>Cash-flow</span></div>
+          </article>
+
+          <article class="module-card reveal reveal-delay-2">
+            <div class="module-top">
+              <div class="module-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              </div>
+              <span class="module-num">05</span>
+            </div>
+            <h3>Sales Risk</h3>
+            <p>Track revenue momentum across products and branches so declines never surprise you.</p>
+            <div class="module-tags"><span>Revenue trends</span><span>Branch health</span><span>Product dip</span></div>
+          </article>
+
+          <article class="module-card reveal reveal-delay-3">
+            <div class="module-top">
+              <div class="module-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              </div>
+              <span class="module-num">06</span>
+            </div>
+            <h3>Risk Action Tracker</h3>
+            <p>Turn every alert into a clear task with an owner, due date, and resolution log.</p>
+            <div class="module-tags"><span>Owner</span><span>Due date</span><span>Reassessment</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- How It Works + Interactive Risk Score Lab -->
+    <section class="section section-alt" id="how-it-works">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">03 • How It Works</span>
+          <h2>Explainable rule-based scoring — no black box</h2>
+          <p>Click any step below to see how BizRescue turns everyday business data into confident action.</p>
+        </div>
+
+        <div class="pipeline-steps reveal" id="pipelineSteps">
+          <button class="pipe-step is-active" type="button" data-step="0">
+            <div class="pipe-num">01</div>
+            <h4>Capture</h4>
+            <p>Suppliers, stock, invoices &amp; sales</p>
+          </button>
+          <button class="pipe-step" type="button" data-step="1">
+            <div class="pipe-num">02</div>
+            <h4>Analyse</h4>
+            <p>Apply thresholds &amp; rules</p>
+          </button>
+          <button class="pipe-step" type="button" data-step="2">
+            <div class="pipe-num">03</div>
+            <h4>Score</h4>
+            <p>Likelihood × Impact (1–5)</p>
+          </button>
+          <button class="pipe-step" type="button" data-step="3">
+            <div class="pipe-num">04</div>
+            <h4>Alert</h4>
+            <p>Prioritise &amp; notify owner</p>
+          </button>
+          <button class="pipe-step" type="button" data-step="4">
+            <div class="pipe-num">05</div>
+            <h4>Act</h4>
+            <p>Assign, track &amp; review</p>
+          </button>
+        </div>
+
+        <div class="pipeline-flow-rail" aria-hidden="true">
+          <div class="pipeline-flow-beam"></div>
+        </div>
+
+        <div class="rule-lab reveal">
+          <div class="rule-lab-controls">
+            <span class="badge badge-brand" style="margin-bottom:10px;">Interactive Rule Lab • Supplier Delivery</span>
+            <h3>Try the transparent risk scorer yourself</h3>
+            <p id="pipelineNote">Step 01 Capture: Enter or import supplier deliveries, then adjust the sliders below to watch how the risk score reacts in real time.</p>
+
+            <div class="slider-row">
+              <div class="slider-row-head">
+                <label for="labLate">Late deliveries (out of 10 total)</label>
+                <span class="val" id="labLateVal">4 / 10 (40%)</span>
+              </div>
+              <input id="labLate" class="range-slider" type="range" min="0" max="10" value="4" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-row-head">
+                <label for="labImpact">Business Impact (1 = Minor, 5 = Severe)</label>
+                <span class="val" id="labImpactVal">4 / 5</span>
+              </div>
+              <input id="labImpact" class="range-slider" type="range" min="1" max="5" value="4" />
+            </div>
+          </div>
+
+          <div class="rule-output">
+            <div class="score-meter-wrap">
+              <div>
+                <div style="font-size:0.78rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:0.06em;">Calculated Risk Score</div>
+                <div class="score-big" id="labScoreNum">16<span style="font-size:1.1rem;color:var(--text-muted);font-weight:600;"> / 25</span></div>
+              </div>
+              <span class="badge badge-high" id="labSeverityBadge"><span class="badge-dot"></span>High Risk</span>
+            </div>
+
+            <div class="score-bar-track">
+              <div class="score-bar-fill" id="labScoreBar" style="width:64%;"></div>
+            </div>
+
+            <div class="scale-legend">
+              <div>1–4 Low</div>
+              <div>5–9 Medium</div>
+              <div>10–16 High</div>
+              <div>17–25 Critical</div>
+            </div>
+
+            <div class="rule-formula" id="labFormula">
+              <strong>Why it flagged:</strong> 4 late / 10 total = <strong>40% late rate</strong> → Likelihood <strong>4</strong> × Impact <strong>4</strong> = <strong>16</strong>. Manager confirms context &amp; reviews supplier SLA.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Owner View Dashboard Preview -->
+    <section class="section" id="preview">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">04 • Live Owner View</span>
+          <h2>Clean, readable clarity at a single glance</h2>
+          <p>Purposeful motion guides your eyes straight to what needs attention — nothing noisy, nothing cluttered.</p>
+        </div>
+
+        <div class="preview-shell reveal" id="previewShell">
+          <div class="preview-topbar">
+            <div class="window-dots"><span></span><span></span><span></span></div>
+            <div style="font-size:0.80rem;font-weight:600;color:var(--text-muted);">BIZRESCUE / OVERVIEW • OWNER VIEW</div>
+            <span class="badge badge-low"><span class="badge-dot"></span>Live Workspace</span>
+          </div>
+          <div class="preview-body">
+            <div class="preview-kpis">
+              <div class="preview-kpi">
+                <span>Active risks</span>
+                <strong class="preview-count" data-target="18">0</strong>
+              </div>
+              <div class="preview-kpi">
+                <span>Critical</span>
+                <strong class="preview-count" data-target="3" data-pad="true" style="color:var(--risk-critical);">00</strong>
+              </div>
+              <div class="preview-kpi">
+                <span>Low stock</span>
+                <strong class="preview-count" data-target="7" data-pad="true" style="color:var(--risk-high);">00</strong>
+              </div>
+              <div class="preview-kpi">
+                <span>Overdue invoices</span>
+                <strong class="preview-count" data-target="12" style="color:var(--risk-medium);">0</strong>
+              </div>
+            </div>
+
+            <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;">Risk Trend • Last 6 Months</div>
+            <div class="preview-bars" id="previewBars">
+              <div class="preview-bar-col"><div class="preview-bar" data-h="46%" style="height:6%;"></div><small>Jul</small></div>
+              <div class="preview-bar-col"><div class="preview-bar" data-h="60%" style="height:6%;"></div><small>Aug</small></div>
+              <div class="preview-bar-col"><div class="preview-bar" data-h="52%" style="height:6%;"></div><small>Sep</small></div>
+              <div class="preview-bar-col"><div class="preview-bar" data-h="70%" style="height:6%;"></div><small>Oct</small></div>
+              <div class="preview-bar-col"><div class="preview-bar" data-h="92%" style="height:6%;"></div><small>Nov</small></div>
+              <div class="preview-bar-col"><div class="preview-bar" data-h="78%" style="height:6%;"></div><small>Dec</small></div>
+            </div>
+
+            <div style="display:flex;justify-content:center;margin-top:24px;">
+              <a href="register.html" class="btn btn-primary btn-lg">Open Full Interactive Dashboard →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA Banner -->
+    <section class="section" style="padding-top:16px;">
+      <div class="container">
+        <div class="cta-banner reveal">
+          <h2>Ready to rescue your business from blind spots?</h2>
+          <p>Register your workspace in under 30 seconds, or jump straight into the pre-loaded owner demo to explore every chart, alert, and simulator.</p>
+          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;">
+            <a href="register.html" class="btn btn-white btn-lg">Create Free Account</a>
+            <a href="login.html" class="btn btn-outline-white btn-lg">Sign In to Demo</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="brand-mark" style="font-size:1rem;">
+        <span class="brand-icon" style="width:28px;height:28px;border-radius:8px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+        </span>
+        <span class="brand-word">Biz<span>Rescue</span></span>
+      </div>
+      <div>Intelligent Business Risk Prevention Platform • Motion = Feedback + Clarity</div>
+      <div class="footer-links">
+        <a href="login.html">Login</a>
+        <a href="register.html">Register</a>
+        <a href="dashboard.html">Dashboard</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/ui.js"></script>
+  <script src="js/landing.js"></script>
+</body>
+</html>
