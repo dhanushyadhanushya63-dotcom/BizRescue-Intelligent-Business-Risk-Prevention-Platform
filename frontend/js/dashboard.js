@@ -1512,9 +1512,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div style="font-size:0.75rem;color:var(--text-muted);">${item.sku} • ${item.category}</div>
                       </td>
                       <td>
-                        <div class="progress-inline" style="min-width:170px;">
+                        <div class="progress-inline" style="min-width:210px;">
+                          <button type="button" class="btn btn-ghost btn-sm" data-step-sku="${item.sku}" data-delta="-5" title="Remove 5 units" style="padding:2px 7px;min-width:26px;">−</button>
                           <div class="progress-track"><div class="progress-fill" style="width:${ratio}%;background:${barCol};"></div></div>
                           <span style="font-size:0.80rem;font-weight:600;white-space:nowrap;">${item.stock} / ${item.safeLevel}</span>
+                          <button type="button" class="btn btn-ghost btn-sm" data-step-sku="${item.sku}" data-delta="5" title="Add 5 units" style="padding:2px 7px;min-width:26px;">+</button>
                         </div>
                       </td>
                       <td>${item.daysLeft} days</td>
@@ -1827,6 +1829,18 @@ document.addEventListener('DOMContentLoaded', () => {
       BizUI.showResolveBurst();
       BizUI.showToast({ title: `${skus.length} SKUs Restocked`, message: 'All selected items are now above safe level.', severity: 'success' });
       renderView();
+    });
+
+    root.querySelectorAll('[data-step-sku]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const item = state.inventory.find((i) => i.sku === b.dataset.stepSku);
+        if (!item) return;
+        const delta = Number(b.dataset.delta || 0);
+        item.stock = Math.max(0, item.stock + delta);
+        item.status = item.stock < item.safeLevel ? 'low' : item.stock > item.excessLevel ? 'excess' : 'healthy';
+        BizStore.saveState(state);
+        renderView();
+      });
     });
 
     root.querySelectorAll('[data-reorder]').forEach((b) => {
