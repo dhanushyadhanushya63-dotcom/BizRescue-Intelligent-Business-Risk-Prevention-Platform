@@ -1513,6 +1513,7 @@ document.addEventListener('DOMContentLoaded', () => {
                       <td>
                         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                           <button class="btn btn-ghost btn-sm" data-edit-inv="${item.sku}" style="padding:5px 8px;">Edit</button>
+                          <button class="btn btn-ghost btn-sm" data-del-inv="${item.sku}" style="padding:5px 7px;color:var(--risk-critical);" aria-label="Delete ${item.sku}">×</button>
                           ${isLow ? `<button class="btn btn-primary btn-sm" data-reorder="${item.sku}">Restock +${item.safeLevel}</button>` : ''}
                         </div>
                       </td>
@@ -1724,6 +1725,30 @@ document.addEventListener('DOMContentLoaded', () => {
           BizStore.addAudit(state, session.name, `Updated SKU ${item.sku} (${item.stock}/${item.safeLevel}, ${item.status})`, 'system');
           closeModal();
           BizUI.showToast({ title: 'SKU Updated', message: `${item.sku} saved (${item.status}).`, severity: 'success' });
+          renderView();
+        });
+      });
+    });
+
+    root.querySelectorAll('[data-del-inv]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const item = state.inventory.find((i) => i.sku === b.dataset.delInv);
+        if (!item) return;
+        openModal(`Delete SKU ${item.sku}?`, `
+          <p style="font-size:0.90rem;color:var(--text-secondary);margin-bottom:14px;">
+            Remove <strong>${BizUI.escapeHtml(item.name)}</strong> (${item.stock} units on hand) from inventory? This action will be recorded in the Audit Trail.
+          </p>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelDelInvBtn">Cancel</button>
+            <button type="button" class="btn btn-danger" id="confirmDelInvBtn">Delete SKU</button>
+          </div>
+        `);
+        document.getElementById('cancelDelInvBtn')?.addEventListener('click', closeModal);
+        document.getElementById('confirmDelInvBtn')?.addEventListener('click', () => {
+          state.inventory = state.inventory.filter((x) => x.sku !== item.sku);
+          BizStore.addAudit(state, session.name, `Deleted inventory SKU ${item.sku} (${item.name})`, 'system');
+          closeModal();
+          BizUI.showToast({ title: 'SKU Removed', message: `${item.sku} deleted from inventory.`, severity: 'medium' });
           renderView();
         });
       });
