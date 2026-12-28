@@ -785,6 +785,7 @@ document.addEventListener('DOMContentLoaded', () => {
                       <small><strong style="color:var(--text);">${BizUI.escapeHtml(a.owner)}</strong> • Due ${a.dueDate}</small>
                       <div style="display:flex;gap:5px;flex-wrap:wrap;">
                         <button class="btn btn-ghost btn-sm" data-edit-act="${a.id}" style="padding:5px 8px;">Edit</button>
+                        <button class="btn btn-ghost btn-sm" data-del-act="${a.id}" style="padding:5px 8px;color:var(--risk-critical);" aria-label="Delete ${a.id}">×</button>
                         <button class="btn btn-secondary btn-sm" data-move="${a.id}" data-to="${col.next}">${col.nextLabel}</button>
                       </div>
                     </div>
@@ -869,6 +870,30 @@ document.addEventListener('DOMContentLoaded', () => {
           BizStore.addAudit(state, session.name, `Edited action ${act.id} (${act.title})`, 'action');
           closeModal();
           BizUI.showToast({ title: 'Action Updated', message: `Saved changes to ${act.id}.`, severity: 'success' });
+          renderActions(root);
+        });
+      });
+    });
+
+    root.querySelectorAll('[data-del-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = state.actions.find((x) => x.id === btn.dataset.delAct);
+        if (!act) return;
+        openModal('Delete Risk Action?', `
+          <p style="font-size:0.90rem;color:var(--text-secondary);margin-bottom:14px;">
+            Remove <strong>${BizUI.escapeHtml(act.title)}</strong> (${act.id}) assigned to <strong>${BizUI.escapeHtml(act.owner)}</strong>? This will be recorded in the Audit Trail.
+          </p>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelDelActBtn">Cancel</button>
+            <button type="button" class="btn btn-danger" id="confirmDelActBtn">Delete Action</button>
+          </div>
+        `);
+        document.getElementById('cancelDelActBtn')?.addEventListener('click', closeModal);
+        document.getElementById('confirmDelActBtn')?.addEventListener('click', () => {
+          state.actions = state.actions.filter((x) => x.id !== act.id);
+          BizStore.addAudit(state, session.name, `Deleted action ${act.id}: ${act.title}`, 'action');
+          closeModal();
+          BizUI.showToast({ title: 'Action Deleted', message: `${act.id} removed from board.`, severity: 'medium' });
           renderActions(root);
         });
       });
