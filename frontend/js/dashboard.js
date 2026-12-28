@@ -783,9 +783,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     <small>${BizUI.escapeHtml(a.note || '')}</small>
                     <div class="kanban-foot">
                       <small><strong style="color:var(--text);">${BizUI.escapeHtml(a.owner)}</strong> • Due ${a.dueDate}</small>
-                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                        <button class="btn btn-ghost btn-sm" data-edit-act="${a.id}" style="padding:5px 8px;">Edit</button>
-                        <button class="btn btn-ghost btn-sm" data-del-act="${a.id}" style="padding:5px 8px;color:var(--risk-critical);" aria-label="Delete ${a.id}">×</button>
+                      <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                        <button class="btn btn-ghost btn-sm" data-notes-act="${a.id}" style="padding:5px 7px;" title="Activity notes">Notes${(a.comments && a.comments.length) ? ` (${a.comments.length})` : ''}</button>
+                        <button class="btn btn-ghost btn-sm" data-edit-act="${a.id}" style="padding:5px 7px;">Edit</button>
+                        <button class="btn btn-ghost btn-sm" data-del-act="${a.id}" style="padding:5px 7px;color:var(--risk-critical);" aria-label="Delete ${a.id}">×</button>
                         <button class="btn btn-secondary btn-sm" data-move="${a.id}" data-to="${col.next}">${col.nextLabel}</button>
                       </div>
                     </div>
@@ -813,6 +814,45 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('newActionBtn')?.addEventListener('click', () => openAddActionModal());
+    root.querySelectorAll('[data-notes-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = state.actions.find((x) => x.id === btn.dataset.notesAct);
+        if (!act) return;
+        const openNotes = () => {
+          const notes = act.comments || [];
+          openModal(`Activity Notes • ${act.id}`, `
+            <div style="font-size:0.86rem;font-weight:700;margin-bottom:10px;color:var(--text);">${BizUI.escapeHtml(act.title)}</div>
+            <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+              ${notes.map((c) => `
+                <div style="padding:9px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.82rem;">
+                  <div style="display:flex;justify-content:space-between;margin-bottom:2px;">
+                    <strong>${BizUI.escapeHtml(c.author)}</strong>
+                    <small style="color:var(--text-muted);">${c.time}</small>
+                  </div>
+                  <div style="color:var(--text-secondary);">${BizUI.escapeHtml(c.text)}</div>
+                </div>`).join('') || `<div class="empty-state" style="padding:16px;">No activity notes yet. Add an update below.</div>`}
+            </div>
+            <form id="addActNoteForm" style="display:flex;gap:8px;">
+              <input class="form-control" name="text" placeholder="Write a progress update..." required />
+              <button type="submit" class="btn btn-primary btn-sm">Post</button>
+            </form>
+          `);
+          document.getElementById('addActNoteForm')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = new FormData(e.target).get('text').trim();
+            if (!text) return;
+            if (!act.comments) act.comments = [];
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            act.comments.unshift({ author: session.name, time, text });
+            BizStore.addAudit(state, session.name, `Posted note on ${act.id}`, 'action');
+            openNotes();
+            renderActions(root);
+          });
+        };
+        openNotes();
+      });
+    });
+
     root.querySelectorAll('[data-edit-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = state.actions.find((x) => x.id === btn.dataset.editAct);
