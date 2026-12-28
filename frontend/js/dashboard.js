@@ -788,7 +788,7 @@ document.addEventListener('DOMContentLoaded', () => {
               return String(a.dueDate || '9999-12-31').localeCompare(String(b.dueDate || '9999-12-31'));
             });
             return `
-              <div class="kanban-col">
+              <div class="kanban-col" data-drop-col="${col.key}">
                 <div class="kanban-head">
                   <h4>${col.label}</h4>
                   <span class="badge badge-neutral">${list.length}</span>
@@ -803,7 +803,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ? `<span class="badge badge-medium" style="font-size:0.68rem;">Due ${diffDays === 0 ? 'Today' : diffDays + 'd'}</span>`
                         : '';
                   return `
-                  <div class="kanban-card">
+                  <div class="kanban-card" draggable="true" data-drag-id="${a.id}" style="cursor:grab;">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                       <span class="badge badge-${a.severity}">${a.severity}</span>
                       <div style="display:flex;align-items:center;gap:5px;">
@@ -994,6 +994,46 @@ document.addEventListener('DOMContentLoaded', () => {
           BizUI.showToast({ title: 'Action Deleted', message: `${act.id} removed from board.`, severity: 'medium' });
           renderActions(root);
         });
+      });
+    });
+
+    // HTML5 Drag & Drop across Kanban columns
+    let draggedActionId = null;
+    root.querySelectorAll('[data-drag-id]').forEach((card) => {
+      card.addEventListener('dragstart', (e) => {
+        draggedActionId = card.dataset.dragId;
+        card.style.opacity = '0.5';
+        e.dataTransfer?.setData('text/plain', draggedActionId);
+      });
+      card.addEventListener('dragend', () => {
+        card.style.opacity = '1';
+      });
+    });
+    root.querySelectorAll('[data-drop-col]').forEach((colEl) => {
+      colEl.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        colEl.style.outline = '2px dashed var(--brand)';
+        colEl.style.outlineOffset = '-4px';
+      });
+      colEl.addEventListener('dragleave', () => {
+        colEl.style.outline = 'none';
+      });
+      colEl.addEventListener('drop', (e) => {
+        e.preventDefault();
+        colEl.style.outline = 'none';
+        const id = draggedActionId || e.dataTransfer?.getData('text/plain');
+        const targetStatus = colEl.dataset.dropCol;
+        const act = state.actions.find((x) => x.id === id);
+        if (!act || act.status === targetStatus) return;
+        act.status = targetStatus;
+        BizStore.addAudit(state, session.name, `Dragged action ${act.id} to ${targetStatus.replace('_', ' ')}`, 'action');
+        if (targetStatus === 'resolved') BizUI.showResolveBurst();
+        BizUI.showToast({
+          title: 'Action Moved',
+          message: `"${act.title}" → ${targetStatus.replace('_', ' ')}.`,
+          severity: targetStatus === 'resolved' ? 'success' : 'brand'
+        });
+        renderActions(root);
       });
     });
 
