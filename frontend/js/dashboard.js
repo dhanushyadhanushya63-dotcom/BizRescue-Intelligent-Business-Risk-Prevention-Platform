@@ -1473,6 +1473,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <option value="cost" ${inventorySortBy === 'cost' ? 'selected' : ''}>Sort: Unit Cost High</option>
                 <option value="name" ${inventorySortBy === 'name' ? 'selected' : ''}>Sort: Name A–Z</option>
               </select>
+              <button class="btn btn-secondary btn-sm" id="exportInvCsvBtn" type="button">Export CSV</button>
               <button class="btn btn-primary btn-sm" id="addProductBtn" type="button">+ Add Product</button>
             </div>
           </div>
@@ -1525,6 +1526,33 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('exportInvCsvBtn')?.addEventListener('click', () => {
+      const headers = ['SKU', 'Name', 'Category', 'Stock', 'SafeLevel', 'ExcessLevel', 'DaysCover', 'UnitCostINR', 'TotalValueINR', 'Status'];
+      const lines = [headers.join(',')].concat(state.inventory.map((i) => {
+        const status = i.stock < i.safeLevel ? 'low' : i.stock > i.excessLevel ? 'excess' : 'healthy';
+        return [
+          i.sku,
+          `"${String(i.name).replace(/"/g, '""')}"`,
+          `"${String(i.category).replace(/"/g, '""')}"`,
+          i.stock,
+          i.safeLevel,
+          i.excessLevel,
+          i.daysLeft,
+          i.unitCost || 0,
+          i.stock * (i.unitCost || 0),
+          status
+        ].join(',');
+      }));
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'bizrescue-inventory.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      BizUI.showToast({ title: 'Inventory Exported', message: 'Downloaded bizrescue-inventory.csv.', severity: 'success' });
+    });
 
     document.getElementById('invSortSelect')?.addEventListener('change', (e) => {
       inventorySortBy = e.target.value;
