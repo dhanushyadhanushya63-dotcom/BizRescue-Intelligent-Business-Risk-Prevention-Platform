@@ -783,7 +783,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     <small>${BizUI.escapeHtml(a.note || '')}</small>
                     <div class="kanban-foot">
                       <small><strong style="color:var(--text);">${BizUI.escapeHtml(a.owner)}</strong> • Due ${a.dueDate}</small>
-                      <button class="btn btn-secondary btn-sm" data-move="${a.id}" data-to="${col.next}">${col.nextLabel}</button>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button class="btn btn-ghost btn-sm" data-edit-act="${a.id}" style="padding:5px 8px;">Edit</button>
+                        <button class="btn btn-secondary btn-sm" data-move="${a.id}" data-to="${col.next}">${col.nextLabel}</button>
+                      </div>
                     </div>
                   </div>`;
                 }).join('') || `<div class="empty-state" style="padding:20px;">No actions in this column.</div>`}
@@ -809,6 +812,68 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('newActionBtn')?.addEventListener('click', () => openAddActionModal());
+    root.querySelectorAll('[data-edit-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = state.actions.find((x) => x.id === btn.dataset.editAct);
+        if (!act) return;
+        openModal(`Edit Action (${act.id})`, `
+          <form id="editActionForm" class="auth-form">
+            <div class="form-group">
+              <label class="form-label">Action Title</label>
+              <input class="form-control" name="title" value="${BizUI.escapeHtml(act.title)}" required />
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label class="form-label">Module</label>
+                <select class="form-control" name="module">
+                  ${['Supplier', 'Inventory', 'Payment', 'Finance', 'Sales', 'Simulator'].map((m) => `<option ${m === act.module ? 'selected' : ''}>${m}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Severity</label>
+                <select class="form-control" name="severity">
+                  ${['critical', 'high', 'medium', 'low'].map((s) => `<option value="${s}" ${s === act.severity ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label class="form-label">Owner</label>
+                <input class="form-control" name="owner" value="${BizUI.escapeHtml(act.owner)}" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Due Date</label>
+                <input class="form-control" type="date" name="dueDate" value="${act.dueDate}" required />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Notes</label>
+              <textarea class="form-control" name="note" rows="2">${BizUI.escapeHtml(act.note || '')}</textarea>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" id="cancelEditActBtn">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+          </form>
+        `);
+        document.getElementById('cancelEditActBtn')?.addEventListener('click', closeModal);
+        document.getElementById('editActionForm')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          act.title = fd.get('title').trim();
+          act.module = fd.get('module');
+          act.severity = fd.get('severity');
+          act.owner = fd.get('owner').trim();
+          act.dueDate = fd.get('dueDate');
+          act.note = fd.get('note').trim();
+          BizStore.addAudit(state, session.name, `Edited action ${act.id} (${act.title})`, 'action');
+          closeModal();
+          BizUI.showToast({ title: 'Action Updated', message: `Saved changes to ${act.id}.`, severity: 'success' });
+          renderActions(root);
+        });
+      });
+    });
+
     root.querySelectorAll('[data-move]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = state.actions.find((x) => x.id === btn.dataset.move);
