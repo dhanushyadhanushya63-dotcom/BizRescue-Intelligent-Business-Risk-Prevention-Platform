@@ -1703,23 +1703,92 @@ document.addEventListener('DOMContentLoaded', () => {
   // =========================================================
   function renderReports(root) {
     const kpi = BizStore.computeKPIs(state);
+    const openRisks = state.risks.filter((r) => r.status !== 'resolved');
+    const categories = ['Supplier', 'Inventory', 'Payment', 'Finance', 'Sales'];
+    const catStats = categories.map((cat) => {
+      const list = openRisks.filter((r) => r.category === cat);
+      const avg = list.length ? Math.round(list.reduce((s, r) => s + (r.likelihood * r.impact), 0) / list.length) : 0;
+      return { cat, count: list.length, avg };
+    });
+    const maxCatCount = Math.max(...catStats.map((c) => c.count), 1);
+
+    const sevCounts = {
+      critical: openRisks.filter((r) => (r.likelihood * r.impact) >= 17).length,
+      high: openRisks.filter((r) => { const s = r.likelihood * r.impact; return s >= 10 && s < 17; }).length,
+      medium: openRisks.filter((r) => { const s = r.likelihood * r.impact; return s >= 5 && s < 10; }).length,
+      low: openRisks.filter((r) => (r.likelihood * r.impact) < 5).length
+    };
+    const totalOpen = Math.max(openRisks.length, 1);
+    const generatedAt = new Date().toLocaleString();
+
     root.innerHTML = `
       <div class="view-panel">
         <div class="welcome-banner">
           <div>
-            <h2>Reports &amp; Governance Audit Log</h2>
-            <p>Export risk register snapshots and review every action taken in this workspace.</p>
+            <h2>Executive Risk Report &amp; Audit Log</h2>
+            <p>${BizUI.escapeHtml(session.businessName)} • Generated ${generatedAt} by ${BizUI.escapeHtml(session.name)}</p>
           </div>
           <div class="banner-actions">
             <button class="btn btn-secondary" id="printReportBtn">Print / Save PDF</button>
+            <button class="btn btn-secondary" id="exportAuditCsvBtn">Export Audit CSV</button>
             <button class="btn btn-primary" id="exportCsvBtn">Export Risks CSV</button>
           </div>
         </div>
 
         <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
-          <div class="kpi-card"><div class="kpi-label">Total Recorded Risks</div><div class="kpi-value">${state.risks.length}</div></div>
-          <div class="kpi-card is-critical ${kpi.critical > 0 ? 'has-alerts' : ''}"><div class="kpi-label">Open Critical Risks</div><div class="kpi-value" style="color:var(--risk-critical);">${kpi.critical}</div></div>
-          <div class="kpi-card"><div class="kpi-label">Resolved Actions</div><div class="kpi-value" style="color:var(--risk-low);">${state.actions.filter((a) => a.status === 'resolved').length}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Total Recorded Risks</div><div class="kpi-value">${state.risks.length}</div><div class="kpi-meta">${openRisks.length} currently open</div></div>
+          <div class="kpi-card is-critical ${kpi.critical > 0 ? 'has-alerts' : ''}"><div class="kpi-label">Open Critical Risks</div><div class="kpi-value" style="color:var(--risk-critical);">${kpi.critical}</div><div class="kpi-meta">Composite index ${kpi.riskIndex}/100</div></div>
+          <div class="kpi-card"><div class="kpi-label">Resolved Actions</div><div class="kpi-value" style="color:var(--risk-low);">${state.actions.filter((a) => a.status === 'resolved').length}</div><div class="kpi-meta">of ${state.actions.length} tracked actions</div></div>
+        </div>
+
+        <div class="grid-1-1">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Open Risks by Domain</h3>
+                <p class="card-subtitle">Count &amp; average Likelihood × Impact score</p>
+              </div>
+            </div>
+            ${catStats.map((c) => `
+              <div class="hbar-row">
+                <div class="hbar-head">
+                  <span>${c.cat}</span>
+                  <span><strong>${c.count}</strong> open <small style="color:var(--text-muted);margin-left:4px;">(avg ${c.avg}/25)</small></span>
+                </div>
+                <div class="progress-track" style="height:10px;">
+                  <div class="progress-fill" style="width:${Math.round((c.count / maxCatCount) * 100)}%;background:${c.avg >= 17 ? 'var(--risk-critical)' : c.avg >= 10 ? 'var(--risk-high)' : 'var(--brand)'};"></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Severity Distribution</h3>
+                <p class="card-subtitle">Share of active risks across severity bands</p>
+              </div>
+            </div>
+            ${[
+              { key: 'critical', label: 'Critical (17–25)', color: 'var(--risk-critical)' },
+              { key: 'high', label: 'High (10–16)', color: 'var(--risk-high)' },
+              { key: 'medium', label: 'Medium (5–9)', color: 'var(--risk-medium)' },
+              { key: 'low', label: 'Low (1–4)', color: 'var(--risk-low)' }
+            ].map((s) => {
+              const cnt = sevCounts[s.key];
+              const pct = Math.round((cnt / totalOpen) * 100);
+              return `
+                <div class="hbar-row">
+                  <div class="hbar-head">
+                    <span>${s.label}</span>
+                    <span><strong>${cnt}</strong> <small style="color:var(--text-muted);">(${pct}%)</small></span>
+                  </div>
+                  <div class="progress-track" style="height:10px;">
+                    <div class="progress-fill" style="width:${pct}%;background:${s.color};"></div>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
         </div>
 
         <div class="card">
@@ -1747,6 +1816,23 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
 
     document.getElementById('printReportBtn')?.addEventListener('click', () => window.print());
+    document.getElementById('exportAuditCsvBtn')?.addEventListener('click', () => {
+      const headers = ['Timestamp', 'Actor', 'Type', 'Description'];
+      const lines = [headers.join(',')].concat(state.auditLog.map((l) => [
+        `"${l.time}"`,
+        `"${String(l.actor).replace(/"/g, '""')}"`,
+        l.type,
+        `"${String(l.action).replace(/"/g, '""')}"`
+      ].join(',')));
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'bizrescue-audit-log.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      BizUI.showToast({ title: 'Audit CSV Exported', message: 'Downloaded bizrescue-audit-log.csv.', severity: 'success' });
+    });
     document.getElementById('exportCsvBtn')?.addEventListener('click', () => {
       const headers = ['ID', 'Title', 'Category', 'Likelihood', 'Impact', 'Score', 'Status', 'Reason'];
       const lines = [headers.join(',')].concat(state.risks.map((r) => [
