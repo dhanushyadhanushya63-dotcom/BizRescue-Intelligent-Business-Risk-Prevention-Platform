@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let riskFilter = 'all';
   let matrixFilter = null; // { l, i }
   let inventoryFilter = 'all';
+  let inventoryCategoryFilter = 'all';
   let invoiceFilter = 'all';
   let actionSeverityFilter = 'all';
   let actionModuleFilter = 'all';
@@ -1404,10 +1405,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // 5. INVENTORY MODULE
   // =========================================================
   function renderInventory(root) {
+    const invCategories = Array.from(new Set(state.inventory.map((i) => i.category).filter(Boolean))).sort();
     let items = state.inventory.slice();
     if (inventoryFilter === 'low') items = items.filter((i) => i.stock < i.safeLevel);
     if (inventoryFilter === 'excess') items = items.filter((i) => i.stock > i.excessLevel);
     if (inventoryFilter === 'healthy') items = items.filter((i) => i.stock >= i.safeLevel && i.stock <= i.excessLevel);
+    if (inventoryCategoryFilter !== 'all') items = items.filter((i) => i.category === inventoryCategoryFilter);
     if (searchQuery) {
       items = items.filter((i) => i.name.toLowerCase().includes(searchQuery) || i.sku.toLowerCase().includes(searchQuery));
     }
@@ -1453,6 +1456,10 @@ document.addEventListener('DOMContentLoaded', () => {
                   <button class="pill-btn ${inventoryFilter === f ? 'is-active' : ''}" data-if="${f}">${f[0].toUpperCase() + f.slice(1)}</button>
                 `).join('')}
               </div>
+              <select id="invCategoryFilter" class="form-control" style="width:auto;padding:7px 11px;font-size:0.82rem;" aria-label="Filter inventory by category">
+                <option value="all">All Categories</option>
+                ${invCategories.map((c) => `<option value="${BizUI.escapeHtml(c)}" ${inventoryCategoryFilter === c ? 'selected' : ''}>${BizUI.escapeHtml(c)} (${state.inventory.filter((i) => i.category === c).length})</option>`).join('')}
+              </select>
               <button class="btn btn-primary btn-sm" id="addProductBtn" type="button">+ Add Product</button>
             </div>
           </div>
@@ -1501,6 +1508,11 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('invCategoryFilter')?.addEventListener('change', (e) => {
+      inventoryCategoryFilter = e.target.value;
+      renderInventory(root);
+    });
 
     document.getElementById('addProductBtn')?.addEventListener('click', () => {
       const nextSku = 'INV-' + (101 + state.inventory.length);
