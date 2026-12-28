@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let matrixFilter = null; // { l, i }
   let inventoryFilter = 'all';
   let inventoryCategoryFilter = 'all';
+  let inventorySortBy = 'days';
   let invoiceFilter = 'all';
   let actionSeverityFilter = 'all';
   let actionModuleFilter = 'all';
@@ -1414,6 +1415,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (searchQuery) {
       items = items.filter((i) => i.name.toLowerCase().includes(searchQuery) || i.sku.toLowerCase().includes(searchQuery));
     }
+    items.sort((a, b) => {
+      if (inventorySortBy === 'stock') return a.stock - b.stock;
+      if (inventorySortBy === 'cost') return (b.unitCost || 0) - (a.unitCost || 0);
+      if (inventorySortBy === 'name') return String(a.name).localeCompare(String(b.name));
+      return a.daysLeft - b.daysLeft;
+    });
 
     const invTotalSkus = state.inventory.length;
     const invLowCount = state.inventory.filter((i) => i.stock < i.safeLevel).length;
@@ -1459,6 +1466,12 @@ document.addEventListener('DOMContentLoaded', () => {
               <select id="invCategoryFilter" class="form-control" style="width:auto;padding:7px 11px;font-size:0.82rem;" aria-label="Filter inventory by category">
                 <option value="all">All Categories</option>
                 ${invCategories.map((c) => `<option value="${BizUI.escapeHtml(c)}" ${inventoryCategoryFilter === c ? 'selected' : ''}>${BizUI.escapeHtml(c)} (${state.inventory.filter((i) => i.category === c).length})</option>`).join('')}
+              </select>
+              <select id="invSortSelect" class="form-control" style="width:auto;padding:7px 11px;font-size:0.82rem;" aria-label="Sort inventory">
+                <option value="days" ${inventorySortBy === 'days' ? 'selected' : ''}>Sort: Cover Soonest</option>
+                <option value="stock" ${inventorySortBy === 'stock' ? 'selected' : ''}>Sort: Qty Low → High</option>
+                <option value="cost" ${inventorySortBy === 'cost' ? 'selected' : ''}>Sort: Unit Cost High</option>
+                <option value="name" ${inventorySortBy === 'name' ? 'selected' : ''}>Sort: Name A–Z</option>
               </select>
               <button class="btn btn-primary btn-sm" id="addProductBtn" type="button">+ Add Product</button>
             </div>
@@ -1509,6 +1522,10 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     `;
 
+    document.getElementById('invSortSelect')?.addEventListener('change', (e) => {
+      inventorySortBy = e.target.value;
+      renderInventory(root);
+    });
     document.getElementById('invCategoryFilter')?.addEventListener('change', (e) => {
       inventoryCategoryFilter = e.target.value;
       renderInventory(root);
