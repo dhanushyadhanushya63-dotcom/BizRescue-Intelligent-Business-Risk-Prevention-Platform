@@ -761,11 +761,23 @@ document.addEventListener('DOMContentLoaded', () => {
                   <h4>${col.label}</h4>
                   <span class="badge badge-neutral">${list.length}</span>
                 </div>
-                ${list.map((a) => `
+                ${list.map((a) => {
+                  const diffDays = a.dueDate ? Math.ceil((new Date(a.dueDate + 'T23:59:59') - Date.now()) / 86400000) : 99;
+                  const dueBadge = a.status === 'resolved'
+                    ? ''
+                    : diffDays < 0
+                      ? `<span class="badge badge-critical" style="font-size:0.68rem;">Overdue</span>`
+                      : diffDays <= 3
+                        ? `<span class="badge badge-medium" style="font-size:0.68rem;">Due ${diffDays === 0 ? 'Today' : diffDays + 'd'}</span>`
+                        : '';
+                  return `
                   <div class="kanban-card">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                       <span class="badge badge-${a.severity}">${a.severity}</span>
-                      <small>${a.module}</small>
+                      <div style="display:flex;align-items:center;gap:5px;">
+                        ${dueBadge}
+                        <small>${a.module}</small>
+                      </div>
                     </div>
                     <strong>${BizUI.escapeHtml(a.title)}</strong>
                     <small>${BizUI.escapeHtml(a.note || '')}</small>
@@ -773,8 +785,8 @@ document.addEventListener('DOMContentLoaded', () => {
                       <small><strong style="color:var(--text);">${BizUI.escapeHtml(a.owner)}</strong> • Due ${a.dueDate}</small>
                       <button class="btn btn-secondary btn-sm" data-move="${a.id}" data-to="${col.next}">${col.nextLabel}</button>
                     </div>
-                  </div>
-                `).join('') || `<div class="empty-state" style="padding:20px;">No actions in this column.</div>`}
+                  </div>`;
+                }).join('') || `<div class="empty-state" style="padding:20px;">No actions in this column.</div>`}
               </div>`;
           }).join('')}
         </div>
