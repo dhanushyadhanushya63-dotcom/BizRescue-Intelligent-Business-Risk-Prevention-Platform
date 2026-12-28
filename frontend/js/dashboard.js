@@ -1354,6 +1354,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderFinance(root) {
     const overdue = state.invoices.filter((i) => i.status === 'overdue');
     const totalDue = overdue.reduce((acc, i) => acc + i.amount, 0);
+    const top3Sum = overdue.slice().sort((a, b) => b.amount - a.amount).slice(0, 3).reduce((acc, i) => acc + i.amount, 0);
+    const agingBuckets = [
+      { label: '1–10 days', list: overdue.filter((i) => i.daysOverdue <= 10), color: 'var(--risk-medium)' },
+      { label: '11–20 days', list: overdue.filter((i) => i.daysOverdue > 10 && i.daysOverdue <= 20), color: 'var(--risk-high)' },
+      { label: '21+ days (Critical)', list: overdue.filter((i) => i.daysOverdue > 20), color: 'var(--risk-critical)' }
+    ].map((b) => ({ ...b, total: b.list.reduce((s, x) => s + x.amount, 0) }));
+    const maxBucket = Math.max(...agingBuckets.map((b) => b.total), 1);
     const maxExp = Math.max(...state.expenses.map((e) => Math.max(e.current, e.budget)));
 
     root.innerHTML = `
@@ -1403,8 +1410,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div style="font-family:var(--font-display);font-size:2rem;font-weight:800;color:var(--risk-critical);margin-top:4px;">${BizUI.formatINR(totalDue)}</div>
                 <div style="font-size:0.80rem;color:var(--text-secondary);margin-top:4px;">Across ${overdue.length} unpaid customer invoices</div>
               </div>
-              <div style="padding:16px;border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);font-size:0.86rem;color:var(--text-secondary);">
-                <strong>Rule Insight:</strong> Collecting just the top 3 overdue invoices frees <strong>${BizUI.formatINR(445500)}</strong> in immediate working capital.
+              <div style="padding:14px;border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);">
+                <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Receivables Aging Buckets</div>
+                ${agingBuckets.map((b) => `
+                  <div class="hbar-row" style="margin-bottom:10px;">
+                    <div class="hbar-head" style="font-size:0.80rem;">
+                      <span>${b.label} <small style="color:var(--text-muted);">(${b.list.length})</small></span>
+                      <strong>${BizUI.formatINR(b.total)}</strong>
+                    </div>
+                    <div class="progress-track" style="height:8px;">
+                      <div class="progress-fill" style="width:${Math.round((b.total / maxBucket) * 100)}%;background:${b.color};"></div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+              <div style="padding:14px 16px;border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;color:var(--text-secondary);">
+                <strong>Rule Insight:</strong> Collecting the top 3 overdue invoices frees <strong>${BizUI.formatINR(top3Sum)}</strong> in immediate working capital.
               </div>
             </div>
           </div>
