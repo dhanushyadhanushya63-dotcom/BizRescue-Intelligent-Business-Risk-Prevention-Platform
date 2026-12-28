@@ -1364,7 +1364,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 <h3 class="card-title">Monthly Expense Spike Monitor</h3>
                 <p class="card-subtitle">Current month vs previous month &amp; budget</p>
               </div>
-              <span class="badge badge-critical">1 Spike &gt; ${state.rules.expenseSpikeThreshold}%</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="badge badge-critical">${state.expenses.filter((e) => Math.round(((e.current - e.previous) / Math.max(1, e.previous)) * 100) > state.rules.expenseSpikeThreshold).length} Spike(s) &gt; ${state.rules.expenseSpikeThreshold}%</span>
+                <button class="btn btn-secondary btn-sm" id="addExpenseBtn" type="button">+ Add Expense</button>
+              </div>
             </div>
             ${state.expenses.map((e) => {
               const pctChange = Math.round(((e.current - e.previous) / e.previous) * 100);
@@ -1455,6 +1458,89 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('addExpenseBtn')?.addEventListener('click', () => {
+      const spikeLimit = state.rules.expenseSpikeThreshold;
+      openModal('Record Monthly Expense & Check Spike', `
+        <form id="addExpenseForm" class="auth-form">
+          <div class="form-group">
+            <label class="form-label">Expense Category</label>
+            <input class="form-control" name="category" placeholder="e.g. Cold Chain Logistics" required />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Current Month (₹)</label>
+              <input class="form-control" type="number" id="expCurrentInput" name="current" min="100" value="185000" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Previous Month (₹)</label>
+              <input class="form-control" type="number" id="expPrevInput" name="previous" min="100" value="140000" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Monthly Budget (₹)</label>
+            <input class="form-control" type="number" name="budget" min="100" value="150000" required />
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;">
+            <span>MoM Variance (limit: +${spikeLimit}%)</span>
+            <span class="badge badge-critical" id="expSpikeBadge">+32% • Spike Alert</span>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelExpBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Expense</button>
+          </div>
+        </form>
+      `);
+
+      const updateSpike = () => {
+        const cur = Number(document.getElementById('expCurrentInput').value) || 0;
+        const prev = Math.max(1, Number(document.getElementById('expPrevInput').value) || 1);
+        const pct = Math.round(((cur - prev) / prev) * 100);
+        const badge = document.getElementById('expSpikeBadge');
+        const sign = pct > 0 ? '+' : '';
+        if (pct > spikeLimit) {
+          badge.className = 'badge badge-critical';
+          badge.textContent = `${sign}${pct}% • Spike Alert`;
+        } else {
+          badge.className = 'badge badge-low';
+          badge.textContent = `${sign}${pct}% • Within Budget`;
+        }
+      };
+      ['expCurrentInput', 'expPrevInput'].forEach((id) => document.getElementById(id)?.addEventListener('input', updateSpike));
+      updateSpike();
+
+      document.getElementById('cancelExpBtn')?.addEventListener('click', closeModal);
+      document.getElementById('addExpenseForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const category = fd.get('category').trim();
+        const current = Math.max(100, Number(fd.get('current')));
+        const previous = Math.max(100, Number(fd.get('previous')));
+        const budget = Math.max(100, Number(fd.get('budget')));
+        const pct = Math.round(((current - previous) / previous) * 100);
+
+        state.expenses.unshift({ category, current, previous, budget });
+        if (pct > spikeLimit) {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `${category} costs spiked +${pct}% MoM`,
+            category: 'Finance',
+            likelihood: pct >= 30 ? 4 : 3,
+            impact: current >= 200000 ? 5 : 4,
+            reason: `${BizUI.formatINR(current)} actual vs ${BizUI.formatINR(previous)} previous month (limit: +${spikeLimit}%).`,
+            recommendation: 'Audit line items and cap non-essential spend for next cycle.',
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Expense Spike Alert', message: `${category} rose +${pct}% MoM above your limit.`, severity: 'critical' });
+        } else {
+          BizUI.showToast({ title: 'Expense Recorded', message: `${category} (${BizUI.formatINR(current)}) is within safe limits.`, severity: 'success' });
+        }
+        BizStore.addAudit(state, session.name, `Recorded expense ${category} (${BizUI.formatINR(current)}, ${pct > 0 ? '+' : ''}${pct}% MoM)`, 'finance');
+        closeModal();
+        renderView();
+      });
+    });
 
     document.getElementById('addInvoiceBtn')?.addEventListener('click', () => {
       const nextCode = 'INV-' + (2075 + state.invoices.length);
