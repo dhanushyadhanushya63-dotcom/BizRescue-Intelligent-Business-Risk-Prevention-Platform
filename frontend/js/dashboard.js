@@ -723,6 +723,11 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
 
     const uniqueOwners = Array.from(new Set(state.actions.map((a) => a.owner).filter(Boolean))).sort();
+    const totalActs = state.actions.length;
+    const resolvedActs = state.actions.filter((a) => a.status === 'resolved').length;
+    const inProgActs = state.actions.filter((a) => a.status === 'in_progress').length;
+    const overdueActs = state.actions.filter((a) => a.status !== 'resolved' && a.dueDate && Math.ceil((new Date(a.dueDate + 'T23:59:59') - Date.now()) / 86400000) < 0).length;
+    const resolvedPct = totalActs ? Math.round((resolvedActs / totalActs) * 100) : 0;
     root.innerHTML = `
       <div class="view-panel">
         <div class="welcome-banner">
@@ -745,6 +750,21 @@ document.addEventListener('DOMContentLoaded', () => {
             </select>
             <button class="btn btn-secondary btn-sm" id="exportActionsCsvBtn" type="button">Export CSV</button>
             <button class="btn btn-primary" id="newActionBtn">+ New Action</button>
+          </div>
+        </div>
+
+        <div class="card" style="padding:16px 20px;margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong style="font-size:0.90rem;">Resolution Progress: <span style="color:var(--brand);">${resolvedActs} / ${totalActs} completed (${resolvedPct}%)</span></strong>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:0.78rem;">
+              <span class="badge badge-neutral">${totalActs - resolvedActs - inProgActs} Open</span>
+              <span class="badge badge-brand">${inProgActs} In Progress</span>
+              <span class="badge badge-low">${resolvedActs} Resolved</span>
+              ${overdueActs > 0 ? `<span class="badge badge-critical">${overdueActs} Overdue</span>` : ''}
+            </div>
+          </div>
+          <div class="progress-track" style="height:10px;">
+            <div class="progress-fill" style="width:${resolvedPct}%;background:linear-gradient(90deg,var(--brand),var(--risk-low));"></div>
           </div>
         </div>
 
