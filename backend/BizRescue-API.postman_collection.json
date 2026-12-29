@@ -1,0 +1,165 @@
+{
+  "info": {
+    "name": "BizRescue — Business Risk Prevention REST API",
+    "description": "Import this collection into Postman to test all BizRescue Spring Boot + MySQL endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api" },
+    { "key": "businessId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET Health Check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        }
+      ]
+    },
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "POST Register Owner",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Arun Kumar\",\n  \"businessName\": \"Apex Retail & Supply Co.\",\n  \"industry\": \"Retail & Distribution\",\n  \"email\": \"arun@bizrescue.io\",\n  \"password\": \"Secure@2026\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"arun@bizrescue.io\",\n  \"password\": \"Secure@2026\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "GET Dashboard KPI Summary",
+          "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/summary?businessId={{businessId}}" }
+        }
+      ]
+    },
+    {
+      "name": "Suppliers",
+      "item": [
+        {
+          "name": "GET List Suppliers",
+          "request": { "method": "GET", "url": "{{baseUrl}}/suppliers?businessId={{businessId}}" }
+        },
+        {
+          "name": "POST Add Supplier (Auto Risk Check)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/suppliers?lateThresholdPct=30",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"businessId\": 1,\n  \"name\": \"Prime Freight Movers\",\n  \"category\": \"Logistics\",\n  \"dependencyLevel\": \"HIGH\",\n  \"totalDeliveries\": 10,\n  \"lateDeliveries\": 4,\n  \"leadDays\": 5\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inventory",
+      "item": [
+        {
+          "name": "GET List Inventory",
+          "request": { "method": "GET", "url": "{{baseUrl}}/inventory?businessId={{businessId}}" }
+        },
+        {
+          "name": "POST Add Inventory SKU",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/inventory",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"businessId\": 1,\n  \"sku\": \"INV-120\",\n  \"name\": \"Packing Tape Heavy Duty\",\n  \"category\": \"Packaging\",\n  \"quantity\": 25,\n  \"safeLevel\": 100,\n  \"excessLevel\": 300,\n  \"daysCover\": 3,\n  \"unitCost\": 120\n}"
+            }
+          }
+        },
+        {
+          "name": "POST Restock SKU",
+          "request": { "method": "POST", "url": "{{baseUrl}}/inventory/1/restock?quantity=120" }
+        }
+      ]
+    },
+    {
+      "name": "Finance & Sales",
+      "item": [
+        {
+          "name": "GET Invoices",
+          "request": { "method": "GET", "url": "{{baseUrl}}/invoices?businessId={{businessId}}" }
+        },
+        {
+          "name": "POST Mark Invoice Paid",
+          "request": { "method": "POST", "url": "{{baseUrl}}/invoices/1/pay" }
+        },
+        {
+          "name": "GET Expenses",
+          "request": { "method": "GET", "url": "{{baseUrl}}/expenses?businessId={{businessId}}" }
+        },
+        {
+          "name": "GET Sales",
+          "request": { "method": "GET", "url": "{{baseUrl}}/sales?businessId={{businessId}}" }
+        }
+      ]
+    },
+    {
+      "name": "Risks, Actions & Audit",
+      "item": [
+        {
+          "name": "GET Risks",
+          "request": { "method": "GET", "url": "{{baseUrl}}/risks?businessId={{businessId}}" }
+        },
+        {
+          "name": "PATCH Resolve Risk",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/risks/1/status",
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"RESOLVED\"\n}" }
+          }
+        },
+        {
+          "name": "GET Actions",
+          "request": { "method": "GET", "url": "{{baseUrl}}/actions?businessId={{businessId}}" }
+        },
+        {
+          "name": "POST Create Risk Action",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/actions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"businessId\": 1,\n  \"title\": \"Negotiate backup packaging vendor\",\n  \"moduleName\": \"Supplier\",\n  \"ownerName\": \"Ananya R.\",\n  \"dueDate\": \"2027-01-12\",\n  \"severity\": \"HIGH\",\n  \"status\": \"OPEN\",\n  \"note\": \"Compare 2 SLA proposals.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET Audit Logs",
+          "request": { "method": "GET", "url": "{{baseUrl}}/audit-logs?businessId={{businessId}}" }
+        }
+      ]
+    }
+  ]
+}
