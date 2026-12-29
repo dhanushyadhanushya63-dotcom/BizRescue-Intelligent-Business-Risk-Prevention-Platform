@@ -23,6 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let riskFilter = 'all';
   let matrixFilter = null; // { l, i }
   let inventoryFilter = 'all';
+  let invoiceFilter = 'all';
+  let actionSeverityFilter = 'all';
+  let actionModuleFilter = 'all';
   let searchQuery = '';
 
   // Hydrate user profile chip
@@ -62,19 +65,67 @@ document.addEventListener('DOMContentLoaded', () => {
     window.location.href = 'login.html';
   });
 
-  // Search + Keyboard Shortcuts (Ctrl+K focus, Esc close)
+  // Search + Keyboard Shortcuts (Ctrl+K focus, Esc close, Alt+1..9 views, ? help)
   const searchInput = document.getElementById('globalSearch');
+  const shortcutViews = ['overview', 'alerts', 'actions', 'suppliers', 'inventory', 'finance', 'sales', 'simulator', 'reports'];
+
+  function openShortcutsModal() {
+    const rows = [
+      ['Ctrl K / ⌘ K', 'Focus global workspace search'],
+      ['Esc', 'Close active modal or notifications drawer'],
+      ['Alt + 1', 'Open Overview'],
+      ['Alt + 2', 'Open Alerts & Risk Register'],
+      ['Alt + 3', 'Open Action Tracker (Kanban)'],
+      ['Alt + 4', 'Open Supplier Risk'],
+      ['Alt + 5', 'Open Inventory Risk'],
+      ['Alt + 6', 'Open Finance & Payments'],
+      ['Alt + 7', 'Open Sales Risk'],
+      ['Alt + 8', 'Open Risk Simulator'],
+      ['Alt + 9', 'Open Reports & Audit Log'],
+      ['?', 'Open this shortcuts guide']
+    ];
+    openModal('Keyboard Shortcuts', `
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            ${rows.map(([k, desc]) => `
+              <tr>
+                <td style="width:140px;"><kbd class="search-kbd" style="position:static;transform:none;display:inline-block;">${k}</kbd></td>
+                <td>${desc}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-sm" id="closeShortcutsOk">Got it</button>
+      </div>
+    `);
+    document.getElementById('closeShortcutsOk')?.addEventListener('click', closeModal);
+  }
+
+  document.getElementById('shortcutsHelpBtn')?.addEventListener('click', openShortcutsModal);
+
   searchInput?.addEventListener('input', (e) => {
     searchQuery = e.target.value.trim().toLowerCase();
     renderView();
   });
   document.addEventListener('keydown', (e) => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       searchInput?.focus();
     } else if (e.key === 'Escape') {
       closeModal();
       notifDrawer?.classList.remove('is-open');
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
+      e.preventDefault();
+      const targetView = shortcutViews[Number(e.key) - 1];
+      if (targetView) switchView(targetView);
+    } else if (!typing && e.key === '?') {
+      e.preventDefault();
+      openShortcutsModal();
     }
   });
 
@@ -182,7 +233,10 @@ document.addEventListener('DOMContentLoaded', () => {
     currentView = view;
     matrixFilter = null;
     document.querySelectorAll('#sidebarNav .side-link').forEach((b) => {
-      b.classList.toggle('is-active', b.dataset.view === view);
+      const active = b.dataset.view === view;
+      b.classList.toggle('is-active', active);
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
     });
     document.getElementById('pageHeading').textContent = viewTitles[view] || 'Overview';
     renderView();
@@ -673,12 +727,27 @@ document.addEventListener('DOMContentLoaded', () => {
             <h2>Track every warning to completion</h2>
             <p>Assign an owner, due date, and move actions across stages as risks are mitigated.</p>
           </div>
-          <button class="btn btn-primary" id="newActionBtn">+ New Action</button>
+          <div class="banner-actions">
+            <select id="actionModuleFilter" class="form-control" style="width:auto;padding:8px 12px;font-size:0.84rem;" aria-label="Filter by module">
+              ${['all', 'Supplier', 'Inventory', 'Payment', 'Finance', 'Sales', 'Simulator'].map((m) => `<option value="${m}" ${actionModuleFilter === m ? 'selected' : ''}>${m === 'all' ? 'All Modules' : m}</option>`).join('')}
+            </select>
+            <button class="btn btn-primary" id="newActionBtn">+ New Action</button>
+          </div>
+        </div>
+
+        <div class="filter-pills" style="margin-bottom:16px;" id="actionSevPills">
+          ${['all', 'critical', 'high', 'medium', 'low'].map((s) => `<button class="pill-btn ${actionSeverityFilter === s ? 'is-active' : ''}" data-asev="${s}">${s === 'all' ? 'All Severities' : s[0].toUpperCase() + s.slice(1)}</button>`).join('')}
         </div>
 
         <div class="kanban-grid">
           ${cols.map((col) => {
-            const list = state.actions.filter((a) => a.status === col.key);
+            const list = state.actions.filter((a) => {
+              if (a.status !== col.key) return false;
+              if (actionSeverityFilter !== 'all' && a.severity !== actionSeverityFilter) return false;
+              if (actionModuleFilter !== 'all' && a.module !== actionModuleFilter) return false;
+              if (searchQuery && !a.title.toLowerCase().includes(searchQuery) && !a.owner.toLowerCase().includes(searchQuery)) return false;
+              return true;
+            });
             return `
               <div class="kanban-col">
                 <div class="kanban-head">
@@ -704,6 +773,17 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    root.querySelectorAll('[data-asev]').forEach((b) => {
+      b.addEventListener('click', () => {
+        actionSeverityFilter = b.dataset.asev;
+        renderActions(root);
+      });
+    });
+    document.getElementById('actionModuleFilter')?.addEventListener('change', (e) => {
+      actionModuleFilter = e.target.value;
+      renderActions(root);
+    });
 
     document.getElementById('newActionBtn')?.addEventListener('click', () => openAddActionModal());
     root.querySelectorAll('[data-move]').forEach((btn) => {
@@ -807,7 +887,10 @@ document.addEventListener('DOMContentLoaded', () => {
               <h3 class="card-title">Supplier Delivery Scorecards</h3>
               <p class="card-subtitle">Rule: Late rate above <strong>${threshold}%</strong> flags supplier for review</p>
             </div>
-            <button class="btn btn-primary" id="addSupplierBtn">+ Add Supplier</button>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button class="btn btn-secondary" id="importSupCsvBtn" type="button">Import CSV</button>
+              <button class="btn btn-primary" id="addSupplierBtn" type="button">+ Add Supplier</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -857,6 +940,135 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('importSupCsvBtn')?.addEventListener('click', () => {
+      let parsedRows = [];
+      openModal('Import Suppliers from CSV', `
+        <div class="auth-form">
+          <p style="font-size:0.84rem;color:var(--text-muted);margin:0;">
+            Upload a CSV with columns: <code>name,category,dependency,totalDeliveries,lateDeliveries,leadDays</code>.
+          </p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="file" id="supCsvFileInput" accept=".csv,text/csv" class="form-control" style="flex:1;" />
+            <button type="button" class="btn btn-ghost btn-sm" id="dlSupSampleBtn">Sample CSV</button>
+          </div>
+          <div id="supCsvPreview" style="max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;font-size:0.82rem;color:var(--text-muted);">
+            Choose a CSV file to preview and score suppliers before importing.
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelCsvBtn">Cancel</button>
+            <button type="button" class="btn btn-primary" id="confirmCsvImportBtn" disabled>Import &amp; Score</button>
+          </div>
+        </div>
+      `);
+
+      document.getElementById('cancelCsvBtn')?.addEventListener('click', closeModal);
+      document.getElementById('dlSupSampleBtn')?.addEventListener('click', () => {
+        const sample = [
+          'name,category,dependency,totalDeliveries,lateDeliveries,leadDays',
+          'Titan Cargo Movers,Freight,High,12,5,6',
+          'PurePack Cartons,Packaging,Medium,20,2,4',
+          'RapidLine Couriers,Logistics,Critical,10,4,5'
+        ].join('\n');
+        const blob = new Blob([sample], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'bizrescue-suppliers-sample.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('supCsvFileInput')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        const preview = document.getElementById('supCsvPreview');
+        const confirmBtn = document.getElementById('confirmCsvImportBtn');
+        parsedRows = [];
+        if (!file) {
+          confirmBtn.disabled = true;
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const lines = String(reader.result || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          const dataLines = lines.filter((l, idx) => !(idx === 0 && l.toLowerCase().startsWith('name,')));
+          parsedRows = dataLines.map((line) => {
+            const parts = line.split(',').map((v) => v.trim().replace(/^"|"$/g, ''));
+            const name = parts[0] || '';
+            const category = parts[1] || 'General';
+            const dependency = ['Low', 'Medium', 'High', 'Critical'].includes(parts[2]) ? parts[2] : 'Medium';
+            const totalDeliveries = Math.max(1, Number(parts[3]) || 1);
+            const lateDeliveries = Math.min(totalDeliveries, Math.max(0, Number(parts[4]) || 0));
+            const leadDays = Math.max(1, Number(parts[5]) || 5);
+            const latePct = Math.round((lateDeliveries / totalDeliveries) * 100);
+            return { name, category, dependency, totalDeliveries, lateDeliveries, leadDays, latePct };
+          }).filter((r) => r.name.length > 0);
+
+          if (!parsedRows.length) {
+            preview.innerHTML = `<span style="color:var(--risk-critical);">No valid supplier rows found in this CSV.</span>`;
+            confirmBtn.disabled = true;
+            return;
+          }
+
+          preview.innerHTML = `
+            <table class="data-table" style="font-size:0.78rem;">
+              <thead><tr><th>Supplier</th><th>Late</th><th>Status</th></tr></thead>
+              <tbody>
+                ${parsedRows.map((r) => {
+                  const flagged = r.latePct > state.rules.supplierLateThreshold;
+                  return `<tr>
+                    <td><strong>${BizUI.escapeHtml(r.name)}</strong><div style="font-size:0.70rem;color:var(--text-muted);">${BizUI.escapeHtml(r.category)} • ${r.dependency}</div></td>
+                    <td>${r.lateDeliveries}/${r.totalDeliveries} (${r.latePct}%)</td>
+                    <td>${flagged ? '<span class="badge badge-critical">Review</span>' : '<span class="badge badge-low">Healthy</span>'}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>`;
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = `Import ${parsedRows.length} Suppliers`;
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('confirmCsvImportBtn')?.addEventListener('click', () => {
+        if (!parsedRows.length) return;
+        let flaggedCount = 0;
+        parsedRows.forEach((r) => {
+          state.suppliers.unshift({
+            id: 'SUP-' + String(state.suppliers.length + 1).padStart(2, '0'),
+            name: r.name,
+            category: r.category,
+            dependency: r.dependency,
+            totalDeliveries: r.totalDeliveries,
+            lateDeliveries: r.lateDeliveries,
+            reliability: Math.max(0, 100 - r.latePct),
+            leadDays: r.leadDays
+          });
+          if (r.latePct > state.rules.supplierLateThreshold) {
+            flaggedCount++;
+            state.risks.unshift({
+              id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+              title: `${r.name} late delivery rate hit ${r.latePct}%`,
+              category: 'Supplier',
+              likelihood: r.latePct >= 50 ? 5 : r.latePct >= 35 ? 4 : 3,
+              impact: r.dependency === 'Critical' ? 5 : 4,
+              reason: `${r.lateDeliveries} late out of ${r.totalDeliveries} total (imported CSV, threshold ${state.rules.supplierLateThreshold}%).`,
+              recommendation: 'Review SLA terms and keep backup supplier ready.',
+              status: 'open',
+              time: 'Just now'
+            });
+          }
+        });
+        BizStore.addAudit(state, session.name, `Imported ${parsedRows.length} suppliers via CSV (${flaggedCount} flagged)`, 'system');
+        closeModal();
+        BizUI.showToast({
+          title: flaggedCount ? `CSV Imported • ${flaggedCount} Alert(s)` : 'CSV Import Complete',
+          message: `Added ${parsedRows.length} suppliers and ran automated late-rate scoring.`,
+          severity: flaggedCount ? 'critical' : 'success'
+        });
+        renderView();
+      });
+    });
 
     document.getElementById('addSupplierBtn')?.addEventListener('click', () => {
       openModal('Add Supplier & Evaluate Risk', `
@@ -957,10 +1169,13 @@ document.addEventListener('DOMContentLoaded', () => {
               <h3 class="card-title">Inventory Stock Levels</h3>
               <p class="card-subtitle">Monitor low stock reorder signals and excess working capital</p>
             </div>
-            <div class="filter-pills">
-              ${['all', 'low', 'excess', 'healthy'].map((f) => `
-                <button class="pill-btn ${inventoryFilter === f ? 'is-active' : ''}" data-if="${f}">${f[0].toUpperCase() + f.slice(1)}</button>
-              `).join('')}
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+              <div class="filter-pills">
+                ${['all', 'low', 'excess', 'healthy'].map((f) => `
+                  <button class="pill-btn ${inventoryFilter === f ? 'is-active' : ''}" data-if="${f}">${f[0].toUpperCase() + f.slice(1)}</button>
+                `).join('')}
+              </div>
+              <button class="btn btn-primary btn-sm" id="addProductBtn" type="button">+ Add Product</button>
             </div>
           </div>
 
@@ -1009,6 +1224,136 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     `;
 
+    document.getElementById('addProductBtn')?.addEventListener('click', () => {
+      const nextSku = 'INV-' + (101 + state.inventory.length);
+      openModal('Add Inventory Product & Evaluate Stock', `
+        <form id="addProductForm" class="auth-form">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">SKU Code</label>
+              <input class="form-control" name="sku" value="${nextSku}" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Category</label>
+              <input class="form-control" name="category" placeholder="Packaging" value="Packaging" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Product Name</label>
+            <input class="form-control" name="name" placeholder="e.g. Heavy Duty Packing Tape" required />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Stock On Hand</label>
+              <input class="form-control" type="number" name="stock" id="invStockInput" min="0" value="35" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Safe Minimum Level</label>
+              <input class="form-control" type="number" name="safeLevel" id="invSafeInput" min="1" value="100" required />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Excess Threshold</label>
+              <input class="form-control" type="number" name="excessLevel" id="invExcessInput" min="10" value="350" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Days Cover / Unit Cost (₹)</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <input class="form-control" type="number" name="daysLeft" min="1" value="4" title="Days of stock cover" required />
+                <input class="form-control" type="number" name="unitCost" min="1" value="150" title="Unit cost in INR" required />
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;">
+            <span>Calculated Stock Status</span>
+            <span class="badge badge-high" id="invLiveBadge">Low Stock — Reorder Alert</span>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelProdBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Product</button>
+          </div>
+        </form>
+      `);
+
+      const updateBadge = () => {
+        const s = Number(document.getElementById('invStockInput').value) || 0;
+        const safe = Math.max(1, Number(document.getElementById('invSafeInput').value) || 1);
+        const exc = Math.max(safe + 1, Number(document.getElementById('invExcessInput').value) || safe + 10);
+        const badge = document.getElementById('invLiveBadge');
+        if (s < safe) {
+          badge.className = 'badge badge-high';
+          badge.textContent = 'Low Stock — Reorder Alert';
+        } else if (s > exc) {
+          badge.className = 'badge badge-medium';
+          badge.textContent = 'Excess Stock — Capital Tied Up';
+        } else {
+          badge.className = 'badge badge-low';
+          badge.textContent = 'Healthy Stock Buffer';
+        }
+      };
+
+      ['invStockInput', 'invSafeInput', 'invExcessInput'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', updateBadge);
+      });
+      updateBadge();
+
+      document.getElementById('cancelProdBtn')?.addEventListener('click', closeModal);
+      document.getElementById('addProductForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const sku = fd.get('sku').trim().toUpperCase();
+        if (state.inventory.some((x) => x.sku.toUpperCase() === sku)) {
+          BizUI.showToast({ title: 'Duplicate SKU', message: `${sku} already exists in inventory.`, severity: 'high' });
+          return;
+        }
+        const name = fd.get('name').trim();
+        const category = fd.get('category').trim();
+        const stock = Math.max(0, Number(fd.get('stock')));
+        const safeLevel = Math.max(1, Number(fd.get('safeLevel')));
+        const excessLevel = Math.max(safeLevel + 1, Number(fd.get('excessLevel')));
+        const daysLeft = Math.max(1, Number(fd.get('daysLeft')));
+        const unitCost = Math.max(1, Number(fd.get('unitCost')));
+        const status = stock < safeLevel ? 'low' : stock > excessLevel ? 'excess' : 'healthy';
+
+        state.inventory.unshift({ sku, name, category, stock, safeLevel, excessLevel, unitCost, status, daysLeft });
+
+        if (status === 'low') {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `${name} below safe buffer (${stock}/${safeLevel})`,
+            category: 'Inventory',
+            likelihood: stock === 0 ? 5 : 4,
+            impact: daysLeft <= 4 ? 4 : 3,
+            reason: `${daysLeft} days of stock cover remaining vs safe minimum ${safeLevel}.`,
+            recommendation: `Place reorder for at least ${safeLevel} units.`,
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Low Stock Alert', message: `${name} (${sku}) added below safe minimum.`, severity: 'high' });
+        } else if (status === 'excess') {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `Excess stock flagged in ${name}`,
+            category: 'Inventory',
+            likelihood: 2,
+            impact: 3,
+            reason: `${stock} units exceed excess limit of ${excessLevel} (tying up working capital).`,
+            recommendation: 'Consider bundle discount or branch transfer to free cash.',
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Excess Stock Warning', message: `${name} exceeds configured excess buffer.`, severity: 'medium' });
+        } else {
+          BizUI.showToast({ title: 'Product Added', message: `${name} (${sku}) is within a healthy stock buffer.`, severity: 'success' });
+        }
+
+        BizStore.addAudit(state, session.name, `Added inventory SKU ${sku} (${name}, status: ${status})`, 'system');
+        closeModal();
+        renderView();
+      });
+    });
+
     root.querySelectorAll('[data-if]').forEach((b) => {
       b.addEventListener('click', () => {
         inventoryFilter = b.dataset.if;
@@ -1037,6 +1382,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderFinance(root) {
     const overdue = state.invoices.filter((i) => i.status === 'overdue');
     const totalDue = overdue.reduce((acc, i) => acc + i.amount, 0);
+    const top3Sum = overdue.slice().sort((a, b) => b.amount - a.amount).slice(0, 3).reduce((acc, i) => acc + i.amount, 0);
+    const agingBuckets = [
+      { label: '1–10 days', list: overdue.filter((i) => i.daysOverdue <= 10), color: 'var(--risk-medium)' },
+      { label: '11–20 days', list: overdue.filter((i) => i.daysOverdue > 10 && i.daysOverdue <= 20), color: 'var(--risk-high)' },
+      { label: '21+ days (Critical)', list: overdue.filter((i) => i.daysOverdue > 20), color: 'var(--risk-critical)' }
+    ].map((b) => ({ ...b, total: b.list.reduce((s, x) => s + x.amount, 0) }));
+    const maxBucket = Math.max(...agingBuckets.map((b) => b.total), 1);
     const maxExp = Math.max(...state.expenses.map((e) => Math.max(e.current, e.budget)));
 
     root.innerHTML = `
@@ -1048,7 +1400,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 <h3 class="card-title">Monthly Expense Spike Monitor</h3>
                 <p class="card-subtitle">Current month vs previous month &amp; budget</p>
               </div>
-              <span class="badge badge-critical">1 Spike &gt; ${state.rules.expenseSpikeThreshold}%</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="badge badge-critical">${state.expenses.filter((e) => Math.round(((e.current - e.previous) / Math.max(1, e.previous)) * 100) > state.rules.expenseSpikeThreshold).length} Spike(s) &gt; ${state.rules.expenseSpikeThreshold}%</span>
+                <button class="btn btn-secondary btn-sm" id="addExpenseBtn" type="button">+ Add Expense</button>
+              </div>
             </div>
             ${state.expenses.map((e) => {
               const pctChange = Math.round(((e.current - e.previous) / e.previous) * 100);
@@ -1083,8 +1438,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div style="font-family:var(--font-display);font-size:2rem;font-weight:800;color:var(--risk-critical);margin-top:4px;">${BizUI.formatINR(totalDue)}</div>
                 <div style="font-size:0.80rem;color:var(--text-secondary);margin-top:4px;">Across ${overdue.length} unpaid customer invoices</div>
               </div>
-              <div style="padding:16px;border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);font-size:0.86rem;color:var(--text-secondary);">
-                <strong>Rule Insight:</strong> Collecting just the top 3 overdue invoices frees <strong>${BizUI.formatINR(445500)}</strong> in immediate working capital.
+              <div style="padding:14px;border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);">
+                <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Receivables Aging Buckets</div>
+                ${agingBuckets.map((b) => `
+                  <div class="hbar-row" style="margin-bottom:10px;">
+                    <div class="hbar-head" style="font-size:0.80rem;">
+                      <span>${b.label} <small style="color:var(--text-muted);">(${b.list.length})</small></span>
+                      <strong>${BizUI.formatINR(b.total)}</strong>
+                    </div>
+                    <div class="progress-track" style="height:8px;">
+                      <div class="progress-fill" style="width:${Math.round((b.total / maxBucket) * 100)}%;background:${b.color};"></div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+              <div style="padding:14px 16px;border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;color:var(--text-secondary);">
+                <strong>Rule Insight:</strong> Collecting the top 3 overdue invoices frees <strong>${BizUI.formatINR(top3Sum)}</strong> in immediate working capital.
               </div>
             </div>
           </div>
@@ -1094,13 +1463,30 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="card-header">
             <div>
               <h3 class="card-title">Customer Invoices (${state.invoices.length})</h3>
-              <p class="card-subtitle">Mark payments received to update risk KPIs instantly</p>
+              <p class="card-subtitle">Filter by payment status or export aging report</p>
             </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="filter-pills" id="invoiceFilterPills">
+                ${[
+                  { k: 'all', l: 'All' },
+                  { k: 'overdue', l: 'Overdue' },
+                  { k: 'critical', l: 'Critical 20d+' },
+                  { k: 'paid', l: 'Paid' }
+                ].map((f) => `<button class="pill-btn ${invoiceFilter === f.k ? 'is-active' : ''}" data-invf="${f.k}">${f.l}</button>`).join('')}
+              </div>
+              <button class="btn btn-secondary btn-sm" id="exportInvoicesCsvBtn" type="button">Export CSV</button>
+              <button class="btn btn-primary btn-sm" id="addInvoiceBtn" type="button">+ Add Invoice</button>
+            </div>
+          </div>
+          <div id="bulkPayBar" style="display:none;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;margin-bottom:12px;border-radius:var(--radius-sm);background:var(--brand-soft);border:1px solid rgba(15,118,110,0.28);font-size:0.85rem;">
+            <strong id="bulkPaySummary" style="color:var(--brand);">0 invoices selected</strong>
+            <button class="btn btn-primary btn-sm" id="bulkMarkPaidBtn" type="button">Mark Selected Paid ✓</button>
           </div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
+                  <th style="width:34px;"><input type="checkbox" id="selectAllOverdue" aria-label="Select all overdue invoices" style="accent-color:var(--brand);cursor:pointer;" /></th>
                   <th>Invoice</th>
                   <th>Customer</th>
                   <th>Amount</th>
@@ -1110,12 +1496,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 </tr>
               </thead>
               <tbody>
-                ${state.invoices.map((inv) => {
+                ${state.invoices.filter((inv) => {
+                  if (searchQuery && !inv.customer.toLowerCase().includes(searchQuery) && !inv.id.toLowerCase().includes(searchQuery)) return false;
+                  if (invoiceFilter === 'overdue') return inv.status === 'overdue';
+                  if (invoiceFilter === 'critical') return inv.status === 'overdue' && inv.daysOverdue >= 20;
+                  if (invoiceFilter === 'paid') return inv.status === 'paid';
+                  return true;
+                }).map((inv) => {
                   const custInit = inv.customer.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
                   const custTone = inv.status === 'paid' ? '' : inv.daysOverdue >= 20 ? 'tone-rose' : 'tone-blue';
                   return `
                   <tr style="${inv.status === 'paid' ? 'opacity:0.55;' : ''}">
-                    <td><strong>${inv.id}</strong></td>
+                    <td>
+                      ${inv.status === 'overdue'
+                        ? `<input type="checkbox" class="inv-select-cb" value="${inv.id}" data-amt="${inv.amount}" aria-label="Select ${inv.id}" style="accent-color:var(--brand);cursor:pointer;" />`
+                        : ''}
+                    </td>
+                    <td>
+                      <strong>${inv.id}</strong>
+                      ${inv.remindedAt ? `<div style="font-size:0.70rem;color:var(--brand);font-weight:600;">Reminded ${BizUI.escapeHtml(inv.remindedAt)}</div>` : ''}
+                    </td>
                     <td>
                       <div class="entity-cell">
                         <span class="entity-avatar ${custTone}">${custInit}</span>
@@ -1127,7 +1527,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td>${BizUI.escapeHtml(inv.history)}</td>
                     <td>
                       ${inv.status === 'overdue'
-                        ? `<button class="btn btn-secondary btn-sm" data-pay="${inv.id}">Mark Paid</button>`
+                        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button class="btn btn-ghost btn-sm" data-remind="${inv.id}">Remind</button>
+                            <button class="btn btn-secondary btn-sm" data-pay="${inv.id}">Mark Paid</button>
+                           </div>`
                         : `<span style="font-size:0.80rem;color:var(--risk-low);font-weight:600;">Cleared ✓</span>`}
                     </td>
                   </tr>`;
@@ -1138,6 +1541,289 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    root.querySelectorAll('[data-invf]').forEach((b) => {
+      b.addEventListener('click', () => {
+        invoiceFilter = b.dataset.invf;
+        renderFinance(root);
+      });
+    });
+
+    document.getElementById('exportInvoicesCsvBtn')?.addEventListener('click', () => {
+      const headers = ['Invoice', 'Customer', 'AmountINR', 'DueDate', 'DaysOverdue', 'Status', 'History'];
+      const lines = [headers.join(',')].concat(state.invoices.map((i) => [
+        i.id,
+        `"${i.customer.replace(/"/g, '""')}"`,
+        i.amount,
+        i.dueDate,
+        i.daysOverdue,
+        i.status,
+        `"${(i.history || '').replace(/"/g, '""')}"`
+      ].join(',')));
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'bizrescue-invoices.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      BizUI.showToast({ title: 'Invoices Exported', message: 'Downloaded bizrescue-invoices.csv.', severity: 'success' });
+    });
+
+    document.getElementById('addExpenseBtn')?.addEventListener('click', () => {
+      const spikeLimit = state.rules.expenseSpikeThreshold;
+      openModal('Record Monthly Expense & Check Spike', `
+        <form id="addExpenseForm" class="auth-form">
+          <div class="form-group">
+            <label class="form-label">Expense Category</label>
+            <input class="form-control" name="category" placeholder="e.g. Cold Chain Logistics" required />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Current Month (₹)</label>
+              <input class="form-control" type="number" id="expCurrentInput" name="current" min="100" value="185000" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Previous Month (₹)</label>
+              <input class="form-control" type="number" id="expPrevInput" name="previous" min="100" value="140000" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Monthly Budget (₹)</label>
+            <input class="form-control" type="number" name="budget" min="100" value="150000" required />
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;">
+            <span>MoM Variance (limit: +${spikeLimit}%)</span>
+            <span class="badge badge-critical" id="expSpikeBadge">+32% • Spike Alert</span>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelExpBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Expense</button>
+          </div>
+        </form>
+      `);
+
+      const updateSpike = () => {
+        const cur = Number(document.getElementById('expCurrentInput').value) || 0;
+        const prev = Math.max(1, Number(document.getElementById('expPrevInput').value) || 1);
+        const pct = Math.round(((cur - prev) / prev) * 100);
+        const badge = document.getElementById('expSpikeBadge');
+        const sign = pct > 0 ? '+' : '';
+        if (pct > spikeLimit) {
+          badge.className = 'badge badge-critical';
+          badge.textContent = `${sign}${pct}% • Spike Alert`;
+        } else {
+          badge.className = 'badge badge-low';
+          badge.textContent = `${sign}${pct}% • Within Budget`;
+        }
+      };
+      ['expCurrentInput', 'expPrevInput'].forEach((id) => document.getElementById(id)?.addEventListener('input', updateSpike));
+      updateSpike();
+
+      document.getElementById('cancelExpBtn')?.addEventListener('click', closeModal);
+      document.getElementById('addExpenseForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const category = fd.get('category').trim();
+        const current = Math.max(100, Number(fd.get('current')));
+        const previous = Math.max(100, Number(fd.get('previous')));
+        const budget = Math.max(100, Number(fd.get('budget')));
+        const pct = Math.round(((current - previous) / previous) * 100);
+
+        state.expenses.unshift({ category, current, previous, budget });
+        if (pct > spikeLimit) {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `${category} costs spiked +${pct}% MoM`,
+            category: 'Finance',
+            likelihood: pct >= 30 ? 4 : 3,
+            impact: current >= 200000 ? 5 : 4,
+            reason: `${BizUI.formatINR(current)} actual vs ${BizUI.formatINR(previous)} previous month (limit: +${spikeLimit}%).`,
+            recommendation: 'Audit line items and cap non-essential spend for next cycle.',
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Expense Spike Alert', message: `${category} rose +${pct}% MoM above your limit.`, severity: 'critical' });
+        } else {
+          BizUI.showToast({ title: 'Expense Recorded', message: `${category} (${BizUI.formatINR(current)}) is within safe limits.`, severity: 'success' });
+        }
+        BizStore.addAudit(state, session.name, `Recorded expense ${category} (${BizUI.formatINR(current)}, ${pct > 0 ? '+' : ''}${pct}% MoM)`, 'finance');
+        closeModal();
+        renderView();
+      });
+    });
+
+    document.getElementById('addInvoiceBtn')?.addEventListener('click', () => {
+      const nextCode = 'INV-' + (2075 + state.invoices.length);
+      const grace = state.rules.overdueDaysThreshold;
+      openModal('Add Customer Invoice & Score Aging', `
+        <form id="addInvoiceForm" class="auth-form">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Invoice Code</label>
+              <input class="form-control" name="id" value="${nextCode}" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Amount (₹)</label>
+              <input class="form-control" type="number" name="amount" min="100" value="95000" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Customer Name</label>
+            <input class="form-control" name="customer" placeholder="e.g. Bharat Retail Mart" required />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Due Date</label>
+              <input class="form-control" type="date" name="dueDate" value="2026-12-08" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Days Overdue (0 = Paid/Current)</label>
+              <input class="form-control" type="number" id="invOverdueInput" name="daysOverdue" min="0" value="20" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Payment History Note</label>
+            <select class="form-control" name="history">
+              <option>First delay</option>
+              <option>Occasional</option>
+              <option>Repeat delay</option>
+              <option>High value</option>
+              <option>Always on time</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;">
+            <span>Rule Check (grace: ${grace}d)</span>
+            <span class="badge badge-critical" id="invAgingBadge">Overdue Alert</span>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelInvBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Invoice</button>
+          </div>
+        </form>
+      `);
+
+      const updateAging = () => {
+        const days = Number(document.getElementById('invOverdueInput').value) || 0;
+        const badge = document.getElementById('invAgingBadge');
+        if (days === 0) {
+          badge.className = 'badge badge-low';
+          badge.textContent = 'Paid / On Time';
+        } else if (days > grace) {
+          badge.className = 'badge badge-critical';
+          badge.textContent = `Critical (${days}d > ${grace}d grace)`;
+        } else {
+          badge.className = 'badge badge-medium';
+          badge.textContent = `Overdue (${days}d — watch)`;
+        }
+      };
+      document.getElementById('invOverdueInput')?.addEventListener('input', updateAging);
+      updateAging();
+
+      document.getElementById('cancelInvBtn')?.addEventListener('click', closeModal);
+      document.getElementById('addInvoiceForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const id = fd.get('id').trim().toUpperCase();
+        if (state.invoices.some((x) => x.id.toUpperCase() === id)) {
+          BizUI.showToast({ title: 'Duplicate Invoice', message: `${id} already exists.`, severity: 'high' });
+          return;
+        }
+        const customer = fd.get('customer').trim();
+        const amount = Math.max(100, Number(fd.get('amount')));
+        const dueDate = fd.get('dueDate');
+        const daysOverdue = Math.max(0, Number(fd.get('daysOverdue')));
+        const history = fd.get('history');
+        const status = daysOverdue === 0 ? 'paid' : 'overdue';
+
+        state.invoices.unshift({ id, customer, amount, dueDate, daysOverdue, status, history });
+
+        if (daysOverdue > grace) {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `${customer} invoice overdue by ${daysOverdue} days`,
+            category: 'Payment',
+            likelihood: daysOverdue >= 25 ? 5 : 4,
+            impact: amount >= 150000 ? 5 : 4,
+            reason: `${BizUI.formatINR(amount)} receivable past ${grace}-day grace window.`,
+            recommendation: 'Send formal payment reminder and follow up with accounts lead.',
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Payment Risk Triggered', message: `${id} (${customer}) exceeded ${grace}-day grace window.`, severity: 'critical' });
+        } else if (status === 'overdue') {
+          BizUI.showToast({ title: 'Overdue Invoice Added', message: `${id} queued for reminder follow-up.`, severity: 'medium' });
+        } else {
+          BizUI.showToast({ title: 'Invoice Recorded', message: `${id} (${BizUI.formatINR(amount)}) marked paid.`, severity: 'success' });
+        }
+
+        BizStore.addAudit(state, session.name, `Added invoice ${id} for ${customer} (${BizUI.formatINR(amount)}, ${status})`, 'finance');
+        closeModal();
+        renderView();
+      });
+    });
+
+    // Bulk Mark Selected Paid workflow
+    const bulkBar = document.getElementById('bulkPayBar');
+    const bulkSummary = document.getElementById('bulkPaySummary');
+    const selectAllCb = document.getElementById('selectAllOverdue');
+    const updateBulkBar = () => {
+      const checked = Array.from(root.querySelectorAll('.inv-select-cb:checked'));
+      if (!bulkBar || !bulkSummary) return;
+      if (checked.length === 0) {
+        bulkBar.style.display = 'none';
+      } else {
+        const sum = checked.reduce((acc, el) => acc + Number(el.dataset.amt || 0), 0);
+        bulkBar.style.display = 'flex';
+        bulkSummary.textContent = `${checked.length} invoice(s) selected • ${BizUI.formatINR(sum)}`;
+      }
+    };
+    selectAllCb?.addEventListener('change', () => {
+      root.querySelectorAll('.inv-select-cb').forEach((cb) => {
+        cb.checked = selectAllCb.checked;
+      });
+      updateBulkBar();
+    });
+    root.querySelectorAll('.inv-select-cb').forEach((cb) => {
+      cb.addEventListener('change', updateBulkBar);
+    });
+    document.getElementById('bulkMarkPaidBtn')?.addEventListener('click', () => {
+      const ids = Array.from(root.querySelectorAll('.inv-select-cb:checked')).map((el) => el.value);
+      if (!ids.length) return;
+      let clearedSum = 0;
+      ids.forEach((id) => {
+        const inv = state.invoices.find((x) => x.id === id);
+        if (inv && inv.status === 'overdue') {
+          inv.status = 'paid';
+          inv.daysOverdue = 0;
+          clearedSum += inv.amount;
+        }
+      });
+      BizStore.addAudit(state, session.name, `Bulk marked ${ids.length} invoice(s) as PAID (${BizUI.formatINR(clearedSum)})`, 'finance');
+      BizUI.showResolveBurst();
+      BizUI.showToast({
+        title: `${ids.length} Payments Cleared`,
+        message: `${BizUI.formatINR(clearedSum)} collected and removed from overdue exposure.`,
+        severity: 'success'
+      });
+      renderView();
+    });
+
+    root.querySelectorAll('[data-remind]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inv = state.invoices.find((x) => x.id === btn.dataset.remind);
+        if (!inv) return;
+        const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        inv.remindedAt = stamp;
+        BizStore.addAudit(state, session.name, `Sent payment reminder to ${inv.customer} for ${inv.id} (${BizUI.formatINR(inv.amount)})`, 'finance');
+        BizUI.showToast({
+          title: 'Payment Reminder Logged',
+          message: `Reminder queued for ${inv.customer} (${inv.id}).`,
+          severity: 'medium'
+        });
+        renderFinance(root);
+      });
+    });
 
     root.querySelectorAll('[data-pay]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1166,6 +1852,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <h3 class="card-title">Branch Revenue Momentum (Q3 vs Q4)</h3>
               <p class="card-subtitle">Highlights branches declining beyond your ${state.rules.salesDropThreshold}% threshold</p>
             </div>
+            <button class="btn btn-primary btn-sm" id="addBranchSaleBtn" type="button">+ Add Branch</button>
           </div>
           <div class="bar-chart-wrap" style="height:260px;">
             ${state.sales.map((s) => {
@@ -1215,6 +1902,99 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('addBranchSaleBtn')?.addEventListener('click', () => {
+      const dropLimit = state.rules.salesDropThreshold;
+      openModal('Record Branch Revenue (Q3 vs Q4)', `
+        <form id="addBranchForm" class="auth-form">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Branch Name</label>
+              <input class="form-control" name="branch" placeholder="e.g. Erode North" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Top Category</label>
+              <input class="form-control" name="product" placeholder="e.g. Packaging Kits" required />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Q3 Revenue (₹)</label>
+              <input class="form-control" type="number" id="saleQ3Input" name="q3" min="1000" value="1000000" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Q4 Revenue (₹)</label>
+              <input class="form-control" type="number" id="saleQ4Input" name="q4" min="0" value="840000" required />
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;">
+            <span>Calculated Trend (limit: -${dropLimit}%)</span>
+            <span class="badge badge-high" id="saleChangeBadge">-16.0% • Review Dip</span>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelSaleBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Branch</button>
+          </div>
+        </form>
+      `);
+
+      const updateTrend = () => {
+        const q3 = Math.max(1, Number(document.getElementById('saleQ3Input').value) || 1);
+        const q4 = Math.max(0, Number(document.getElementById('saleQ4Input').value) || 0);
+        const pct = Math.round(((q4 - q3) / q3) * 1000) / 10;
+        const badge = document.getElementById('saleChangeBadge');
+        const sign = pct > 0 ? '+' : '';
+        if (pct < -dropLimit) {
+          badge.className = 'badge badge-high';
+          badge.textContent = `${sign}${pct}% • Review Dip`;
+        } else if (pct < 0) {
+          badge.className = 'badge badge-medium';
+          badge.textContent = `${sign}${pct}% • Watch`;
+        } else {
+          badge.className = 'badge badge-low';
+          badge.textContent = `${sign}${pct}% • Growing`;
+        }
+      };
+
+      ['saleQ3Input', 'saleQ4Input'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', updateTrend);
+      });
+      updateTrend();
+
+      document.getElementById('cancelSaleBtn')?.addEventListener('click', closeModal);
+      document.getElementById('addBranchForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const branch = fd.get('branch').trim();
+        const product = fd.get('product').trim();
+        const q3 = Math.max(1, Number(fd.get('q3')));
+        const q4 = Math.max(0, Number(fd.get('q4')));
+        const change = Math.round(((q4 - q3) / q3) * 1000) / 10;
+
+        state.sales.push({ branch, product, q3, q4, change });
+
+        if (change < -dropLimit) {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `${branch} revenue dropped ${Math.abs(change)}% vs Q3`,
+            category: 'Sales',
+            likelihood: Math.abs(change) >= 20 ? 4 : 3,
+            impact: q3 >= 1500000 ? 5 : 4,
+            reason: `Q4 ${BizUI.formatINR(q4)} vs Q3 ${BizUI.formatINR(q3)} (threshold: -${dropLimit}%).`,
+            recommendation: 'Review branch pricing, promotions, and key customer repeat orders.',
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Sales Dip Alert', message: `${branch} declined ${Math.abs(change)}% below threshold.`, severity: 'high' });
+        } else {
+          BizUI.showToast({ title: 'Branch Added', message: `${branch} recorded (${change > 0 ? '+' : ''}${change}%).`, severity: 'success' });
+        }
+
+        BizStore.addAudit(state, session.name, `Recorded branch revenue for ${branch} (${change > 0 ? '+' : ''}${change}%)`, 'system');
+        closeModal();
+        renderView();
+      });
+    });
   }
 
   // =========================================================
@@ -1387,23 +2167,92 @@ document.addEventListener('DOMContentLoaded', () => {
   // =========================================================
   function renderReports(root) {
     const kpi = BizStore.computeKPIs(state);
+    const openRisks = state.risks.filter((r) => r.status !== 'resolved');
+    const categories = ['Supplier', 'Inventory', 'Payment', 'Finance', 'Sales'];
+    const catStats = categories.map((cat) => {
+      const list = openRisks.filter((r) => r.category === cat);
+      const avg = list.length ? Math.round(list.reduce((s, r) => s + (r.likelihood * r.impact), 0) / list.length) : 0;
+      return { cat, count: list.length, avg };
+    });
+    const maxCatCount = Math.max(...catStats.map((c) => c.count), 1);
+
+    const sevCounts = {
+      critical: openRisks.filter((r) => (r.likelihood * r.impact) >= 17).length,
+      high: openRisks.filter((r) => { const s = r.likelihood * r.impact; return s >= 10 && s < 17; }).length,
+      medium: openRisks.filter((r) => { const s = r.likelihood * r.impact; return s >= 5 && s < 10; }).length,
+      low: openRisks.filter((r) => (r.likelihood * r.impact) < 5).length
+    };
+    const totalOpen = Math.max(openRisks.length, 1);
+    const generatedAt = new Date().toLocaleString();
+
     root.innerHTML = `
       <div class="view-panel">
         <div class="welcome-banner">
           <div>
-            <h2>Reports &amp; Governance Audit Log</h2>
-            <p>Export risk register snapshots and review every action taken in this workspace.</p>
+            <h2>Executive Risk Report &amp; Audit Log</h2>
+            <p>${BizUI.escapeHtml(session.businessName)} • Generated ${generatedAt} by ${BizUI.escapeHtml(session.name)}</p>
           </div>
           <div class="banner-actions">
             <button class="btn btn-secondary" id="printReportBtn">Print / Save PDF</button>
+            <button class="btn btn-secondary" id="exportAuditCsvBtn">Export Audit CSV</button>
             <button class="btn btn-primary" id="exportCsvBtn">Export Risks CSV</button>
           </div>
         </div>
 
         <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
-          <div class="kpi-card"><div class="kpi-label">Total Recorded Risks</div><div class="kpi-value">${state.risks.length}</div></div>
-          <div class="kpi-card is-critical ${kpi.critical > 0 ? 'has-alerts' : ''}"><div class="kpi-label">Open Critical Risks</div><div class="kpi-value" style="color:var(--risk-critical);">${kpi.critical}</div></div>
-          <div class="kpi-card"><div class="kpi-label">Resolved Actions</div><div class="kpi-value" style="color:var(--risk-low);">${state.actions.filter((a) => a.status === 'resolved').length}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Total Recorded Risks</div><div class="kpi-value">${state.risks.length}</div><div class="kpi-meta">${openRisks.length} currently open</div></div>
+          <div class="kpi-card is-critical ${kpi.critical > 0 ? 'has-alerts' : ''}"><div class="kpi-label">Open Critical Risks</div><div class="kpi-value" style="color:var(--risk-critical);">${kpi.critical}</div><div class="kpi-meta">Composite index ${kpi.riskIndex}/100</div></div>
+          <div class="kpi-card"><div class="kpi-label">Resolved Actions</div><div class="kpi-value" style="color:var(--risk-low);">${state.actions.filter((a) => a.status === 'resolved').length}</div><div class="kpi-meta">of ${state.actions.length} tracked actions</div></div>
+        </div>
+
+        <div class="grid-1-1">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Open Risks by Domain</h3>
+                <p class="card-subtitle">Count &amp; average Likelihood × Impact score</p>
+              </div>
+            </div>
+            ${catStats.map((c) => `
+              <div class="hbar-row">
+                <div class="hbar-head">
+                  <span>${c.cat}</span>
+                  <span><strong>${c.count}</strong> open <small style="color:var(--text-muted);margin-left:4px;">(avg ${c.avg}/25)</small></span>
+                </div>
+                <div class="progress-track" style="height:10px;">
+                  <div class="progress-fill" style="width:${Math.round((c.count / maxCatCount) * 100)}%;background:${c.avg >= 17 ? 'var(--risk-critical)' : c.avg >= 10 ? 'var(--risk-high)' : 'var(--brand)'};"></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Severity Distribution</h3>
+                <p class="card-subtitle">Share of active risks across severity bands</p>
+              </div>
+            </div>
+            ${[
+              { key: 'critical', label: 'Critical (17–25)', color: 'var(--risk-critical)' },
+              { key: 'high', label: 'High (10–16)', color: 'var(--risk-high)' },
+              { key: 'medium', label: 'Medium (5–9)', color: 'var(--risk-medium)' },
+              { key: 'low', label: 'Low (1–4)', color: 'var(--risk-low)' }
+            ].map((s) => {
+              const cnt = sevCounts[s.key];
+              const pct = Math.round((cnt / totalOpen) * 100);
+              return `
+                <div class="hbar-row">
+                  <div class="hbar-head">
+                    <span>${s.label}</span>
+                    <span><strong>${cnt}</strong> <small style="color:var(--text-muted);">(${pct}%)</small></span>
+                  </div>
+                  <div class="progress-track" style="height:10px;">
+                    <div class="progress-fill" style="width:${pct}%;background:${s.color};"></div>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
         </div>
 
         <div class="card">
@@ -1431,6 +2280,23 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
 
     document.getElementById('printReportBtn')?.addEventListener('click', () => window.print());
+    document.getElementById('exportAuditCsvBtn')?.addEventListener('click', () => {
+      const headers = ['Timestamp', 'Actor', 'Type', 'Description'];
+      const lines = [headers.join(',')].concat(state.auditLog.map((l) => [
+        `"${l.time}"`,
+        `"${String(l.actor).replace(/"/g, '""')}"`,
+        l.type,
+        `"${String(l.action).replace(/"/g, '""')}"`
+      ].join(',')));
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'bizrescue-audit-log.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      BizUI.showToast({ title: 'Audit CSV Exported', message: 'Downloaded bizrescue-audit-log.csv.', severity: 'success' });
+    });
     document.getElementById('exportCsvBtn')?.addEventListener('click', () => {
       const headers = ['ID', 'Title', 'Category', 'Likelihood', 'Impact', 'Score', 'Status', 'Reason'];
       const lines = [headers.join(',')].concat(state.risks.map((r) => [
