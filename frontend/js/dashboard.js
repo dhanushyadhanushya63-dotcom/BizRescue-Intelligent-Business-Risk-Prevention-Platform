@@ -807,7 +807,10 @@ document.addEventListener('DOMContentLoaded', () => {
               <h3 class="card-title">Supplier Delivery Scorecards</h3>
               <p class="card-subtitle">Rule: Late rate above <strong>${threshold}%</strong> flags supplier for review</p>
             </div>
-            <button class="btn btn-primary" id="addSupplierBtn">+ Add Supplier</button>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button class="btn btn-secondary" id="importSupCsvBtn" type="button">Import CSV</button>
+              <button class="btn btn-primary" id="addSupplierBtn" type="button">+ Add Supplier</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -857,6 +860,135 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('importSupCsvBtn')?.addEventListener('click', () => {
+      let parsedRows = [];
+      openModal('Import Suppliers from CSV', `
+        <div class="auth-form">
+          <p style="font-size:0.84rem;color:var(--text-muted);margin:0;">
+            Upload a CSV with columns: <code>name,category,dependency,totalDeliveries,lateDeliveries,leadDays</code>.
+          </p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="file" id="supCsvFileInput" accept=".csv,text/csv" class="form-control" style="flex:1;" />
+            <button type="button" class="btn btn-ghost btn-sm" id="dlSupSampleBtn">Sample CSV</button>
+          </div>
+          <div id="supCsvPreview" style="max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;font-size:0.82rem;color:var(--text-muted);">
+            Choose a CSV file to preview and score suppliers before importing.
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelCsvBtn">Cancel</button>
+            <button type="button" class="btn btn-primary" id="confirmCsvImportBtn" disabled>Import &amp; Score</button>
+          </div>
+        </div>
+      `);
+
+      document.getElementById('cancelCsvBtn')?.addEventListener('click', closeModal);
+      document.getElementById('dlSupSampleBtn')?.addEventListener('click', () => {
+        const sample = [
+          'name,category,dependency,totalDeliveries,lateDeliveries,leadDays',
+          'Titan Cargo Movers,Freight,High,12,5,6',
+          'PurePack Cartons,Packaging,Medium,20,2,4',
+          'RapidLine Couriers,Logistics,Critical,10,4,5'
+        ].join('\n');
+        const blob = new Blob([sample], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'bizrescue-suppliers-sample.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('supCsvFileInput')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        const preview = document.getElementById('supCsvPreview');
+        const confirmBtn = document.getElementById('confirmCsvImportBtn');
+        parsedRows = [];
+        if (!file) {
+          confirmBtn.disabled = true;
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const lines = String(reader.result || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          const dataLines = lines.filter((l, idx) => !(idx === 0 && l.toLowerCase().startsWith('name,')));
+          parsedRows = dataLines.map((line) => {
+            const parts = line.split(',').map((v) => v.trim().replace(/^"|"$/g, ''));
+            const name = parts[0] || '';
+            const category = parts[1] || 'General';
+            const dependency = ['Low', 'Medium', 'High', 'Critical'].includes(parts[2]) ? parts[2] : 'Medium';
+            const totalDeliveries = Math.max(1, Number(parts[3]) || 1);
+            const lateDeliveries = Math.min(totalDeliveries, Math.max(0, Number(parts[4]) || 0));
+            const leadDays = Math.max(1, Number(parts[5]) || 5);
+            const latePct = Math.round((lateDeliveries / totalDeliveries) * 100);
+            return { name, category, dependency, totalDeliveries, lateDeliveries, leadDays, latePct };
+          }).filter((r) => r.name.length > 0);
+
+          if (!parsedRows.length) {
+            preview.innerHTML = `<span style="color:var(--risk-critical);">No valid supplier rows found in this CSV.</span>`;
+            confirmBtn.disabled = true;
+            return;
+          }
+
+          preview.innerHTML = `
+            <table class="data-table" style="font-size:0.78rem;">
+              <thead><tr><th>Supplier</th><th>Late</th><th>Status</th></tr></thead>
+              <tbody>
+                ${parsedRows.map((r) => {
+                  const flagged = r.latePct > state.rules.supplierLateThreshold;
+                  return `<tr>
+                    <td><strong>${BizUI.escapeHtml(r.name)}</strong><div style="font-size:0.70rem;color:var(--text-muted);">${BizUI.escapeHtml(r.category)} • ${r.dependency}</div></td>
+                    <td>${r.lateDeliveries}/${r.totalDeliveries} (${r.latePct}%)</td>
+                    <td>${flagged ? '<span class="badge badge-critical">Review</span>' : '<span class="badge badge-low">Healthy</span>'}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>`;
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = `Import ${parsedRows.length} Suppliers`;
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('confirmCsvImportBtn')?.addEventListener('click', () => {
+        if (!parsedRows.length) return;
+        let flaggedCount = 0;
+        parsedRows.forEach((r) => {
+          state.suppliers.unshift({
+            id: 'SUP-' + String(state.suppliers.length + 1).padStart(2, '0'),
+            name: r.name,
+            category: r.category,
+            dependency: r.dependency,
+            totalDeliveries: r.totalDeliveries,
+            lateDeliveries: r.lateDeliveries,
+            reliability: Math.max(0, 100 - r.latePct),
+            leadDays: r.leadDays
+          });
+          if (r.latePct > state.rules.supplierLateThreshold) {
+            flaggedCount++;
+            state.risks.unshift({
+              id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+              title: `${r.name} late delivery rate hit ${r.latePct}%`,
+              category: 'Supplier',
+              likelihood: r.latePct >= 50 ? 5 : r.latePct >= 35 ? 4 : 3,
+              impact: r.dependency === 'Critical' ? 5 : 4,
+              reason: `${r.lateDeliveries} late out of ${r.totalDeliveries} total (imported CSV, threshold ${state.rules.supplierLateThreshold}%).`,
+              recommendation: 'Review SLA terms and keep backup supplier ready.',
+              status: 'open',
+              time: 'Just now'
+            });
+          }
+        });
+        BizStore.addAudit(state, session.name, `Imported ${parsedRows.length} suppliers via CSV (${flaggedCount} flagged)`, 'system');
+        closeModal();
+        BizUI.showToast({
+          title: flaggedCount ? `CSV Imported • ${flaggedCount} Alert(s)` : 'CSV Import Complete',
+          message: `Added ${parsedRows.length} suppliers and ran automated late-rate scoring.`,
+          severity: flaggedCount ? 'critical' : 'success'
+        });
+        renderView();
+      });
+    });
 
     document.getElementById('addSupplierBtn')?.addEventListener('click', () => {
       openModal('Add Supplier & Evaluate Risk', `
@@ -957,10 +1089,13 @@ document.addEventListener('DOMContentLoaded', () => {
               <h3 class="card-title">Inventory Stock Levels</h3>
               <p class="card-subtitle">Monitor low stock reorder signals and excess working capital</p>
             </div>
-            <div class="filter-pills">
-              ${['all', 'low', 'excess', 'healthy'].map((f) => `
-                <button class="pill-btn ${inventoryFilter === f ? 'is-active' : ''}" data-if="${f}">${f[0].toUpperCase() + f.slice(1)}</button>
-              `).join('')}
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+              <div class="filter-pills">
+                ${['all', 'low', 'excess', 'healthy'].map((f) => `
+                  <button class="pill-btn ${inventoryFilter === f ? 'is-active' : ''}" data-if="${f}">${f[0].toUpperCase() + f.slice(1)}</button>
+                `).join('')}
+              </div>
+              <button class="btn btn-primary btn-sm" id="addProductBtn" type="button">+ Add Product</button>
             </div>
           </div>
 
@@ -1008,6 +1143,136 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('addProductBtn')?.addEventListener('click', () => {
+      const nextSku = 'INV-' + (101 + state.inventory.length);
+      openModal('Add Inventory Product & Evaluate Stock', `
+        <form id="addProductForm" class="auth-form">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">SKU Code</label>
+              <input class="form-control" name="sku" value="${nextSku}" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Category</label>
+              <input class="form-control" name="category" placeholder="Packaging" value="Packaging" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Product Name</label>
+            <input class="form-control" name="name" placeholder="e.g. Heavy Duty Packing Tape" required />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Stock On Hand</label>
+              <input class="form-control" type="number" name="stock" id="invStockInput" min="0" value="35" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Safe Minimum Level</label>
+              <input class="form-control" type="number" name="safeLevel" id="invSafeInput" min="1" value="100" required />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">Excess Threshold</label>
+              <input class="form-control" type="number" name="excessLevel" id="invExcessInput" min="10" value="350" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Days Cover / Unit Cost (₹)</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <input class="form-control" type="number" name="daysLeft" min="1" value="4" title="Days of stock cover" required />
+                <input class="form-control" type="number" name="unitCost" min="1" value="150" title="Unit cost in INR" required />
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border:1px solid var(--border);font-size:0.84rem;">
+            <span>Calculated Stock Status</span>
+            <span class="badge badge-high" id="invLiveBadge">Low Stock — Reorder Alert</span>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="cancelProdBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Product</button>
+          </div>
+        </form>
+      `);
+
+      const updateBadge = () => {
+        const s = Number(document.getElementById('invStockInput').value) || 0;
+        const safe = Math.max(1, Number(document.getElementById('invSafeInput').value) || 1);
+        const exc = Math.max(safe + 1, Number(document.getElementById('invExcessInput').value) || safe + 10);
+        const badge = document.getElementById('invLiveBadge');
+        if (s < safe) {
+          badge.className = 'badge badge-high';
+          badge.textContent = 'Low Stock — Reorder Alert';
+        } else if (s > exc) {
+          badge.className = 'badge badge-medium';
+          badge.textContent = 'Excess Stock — Capital Tied Up';
+        } else {
+          badge.className = 'badge badge-low';
+          badge.textContent = 'Healthy Stock Buffer';
+        }
+      };
+
+      ['invStockInput', 'invSafeInput', 'invExcessInput'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', updateBadge);
+      });
+      updateBadge();
+
+      document.getElementById('cancelProdBtn')?.addEventListener('click', closeModal);
+      document.getElementById('addProductForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const sku = fd.get('sku').trim().toUpperCase();
+        if (state.inventory.some((x) => x.sku.toUpperCase() === sku)) {
+          BizUI.showToast({ title: 'Duplicate SKU', message: `${sku} already exists in inventory.`, severity: 'high' });
+          return;
+        }
+        const name = fd.get('name').trim();
+        const category = fd.get('category').trim();
+        const stock = Math.max(0, Number(fd.get('stock')));
+        const safeLevel = Math.max(1, Number(fd.get('safeLevel')));
+        const excessLevel = Math.max(safeLevel + 1, Number(fd.get('excessLevel')));
+        const daysLeft = Math.max(1, Number(fd.get('daysLeft')));
+        const unitCost = Math.max(1, Number(fd.get('unitCost')));
+        const status = stock < safeLevel ? 'low' : stock > excessLevel ? 'excess' : 'healthy';
+
+        state.inventory.unshift({ sku, name, category, stock, safeLevel, excessLevel, unitCost, status, daysLeft });
+
+        if (status === 'low') {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `${name} below safe buffer (${stock}/${safeLevel})`,
+            category: 'Inventory',
+            likelihood: stock === 0 ? 5 : 4,
+            impact: daysLeft <= 4 ? 4 : 3,
+            reason: `${daysLeft} days of stock cover remaining vs safe minimum ${safeLevel}.`,
+            recommendation: `Place reorder for at least ${safeLevel} units.`,
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Low Stock Alert', message: `${name} (${sku}) added below safe minimum.`, severity: 'high' });
+        } else if (status === 'excess') {
+          state.risks.unshift({
+            id: 'RSK-' + String(state.risks.length + 1).padStart(2, '0'),
+            title: `Excess stock flagged in ${name}`,
+            category: 'Inventory',
+            likelihood: 2,
+            impact: 3,
+            reason: `${stock} units exceed excess limit of ${excessLevel} (tying up working capital).`,
+            recommendation: 'Consider bundle discount or branch transfer to free cash.',
+            status: 'open',
+            time: 'Just now'
+          });
+          BizUI.showToast({ title: 'Excess Stock Warning', message: `${name} exceeds configured excess buffer.`, severity: 'medium' });
+        } else {
+          BizUI.showToast({ title: 'Product Added', message: `${name} (${sku}) is within a healthy stock buffer.`, severity: 'success' });
+        }
+
+        BizStore.addAudit(state, session.name, `Added inventory SKU ${sku} (${name}, status: ${status})`, 'system');
+        closeModal();
+        renderView();
+      });
+    });
 
     root.querySelectorAll('[data-if]').forEach((b) => {
       b.addEventListener('click', () => {
